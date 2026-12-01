@@ -383,7 +383,7 @@ export function asTunnelEntry(tunnel) {
     registrations: tunnel.registrations,
     discovered: true,
     verified: false,
-    note: warnings.join(" · "),
+    note: warnings.join(", "),
   };
 }
 
@@ -484,15 +484,35 @@ function ao(units) {
   return String(whole) + (fraction ? "." + fraction : "") + " AO";
 }
 
-export function describeTunnelPricing(quote, workers) {
-  if (quote.kind === "free") return "Free tunnel";
-  if (quote.kind !== "paid") return "Pricing unavailable. This setup will not authorize tunnel charges.";
+const MONTH = 30n * 86400n;
+// Sizes are shown in decimal megabytes, as the wallet shows them.
+const MB = 1000000n;
+
+/** The broker's published connection and bandwidth rates, priced for `workers`
+ *  (per worker when the count is not known). Undefined when they could not be read. */
+export function tunnelRates(quote, workers) {
+  if (quote?.kind === "free") return { connection: "Free", bandwidth: "Free" };
+  if (quote?.kind !== "paid") return undefined;
   const [seconds, request, response] = quote.prices.map(BigInt);
-  const parts = [];
-  if (seconds && quote.charged[0]) parts.push(ao(seconds * BigInt(workers) * 86400n) + " per day for " + workers + " idle workers");
-  if (request) parts.push(ao(request * 1048576n) + " per MiB of metered requests");
-  if (response) parts.push(ao(response * 1048576n) + " per MiB of metered responses");
-  return parts.join(" · ");
+  const time = quote.charged[0] ? seconds : 0n;
+  const count = Number.isInteger(workers) && workers > 0 ? workers : 0;
+  const connection = !time
+    ? "Free"
+    : count
+      ? ao(time * BigInt(count) * MONTH) + " per 30 days for " + count + (count === 1 ? " worker" : " workers")
+      : ao(time * MONTH) + " per worker per 30 days";
+  const bandwidth = !request && !response
+    ? "Free"
+    : request === response
+      ? ao(request * MB) + " per MB"
+      : ao(request * MB) + " per MB sent, " + ao(response * MB) + " per MB received";
+  return { connection, bandwidth };
+}
+
+export function describeTunnelPricing(quote, workers) {
+  const rates = tunnelRates(quote, workers);
+  if (!rates) return "Rates unavailable. This setup won't let the provider charge your node.";
+  return "Connection: " + rates.connection + "\nBandwidth: " + rates.bandwidth;
 }
 
 export function tunnelReviewKey(quote, workers) {

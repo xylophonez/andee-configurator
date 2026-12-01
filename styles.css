@@ -1156,6 +1156,10 @@ main {
   color: var(--text-tertiary);
 }
 
+#tunnel-pricing {
+  white-space: pre-line;
+}
+
 .tunnel-status {
   display: flex;
   align-items: center;

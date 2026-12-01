@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readTunnelPricing, describeTunnelPricing, tunnelReviewKey } from "../src/tunnel-discovery.js";
+import { readTunnelPricing, describeTunnelPricing, tunnelRates, tunnelReviewKey } from "../src/tunnel-discovery.js";
 import { buildConfig } from "../src/build-config.js";
 
 const peer = "https://broker.example";
@@ -20,7 +20,13 @@ const quote = (data) => readTunnelPricing(peer, {fetcher: async (url) => {
 test("uses both worker routes, worker count and rates in the review", async () => {
   const paid = await quote(base);
   assert.equal(paid.kind, "paid");
-  assert.match(describeTunnelPricing(paid,8), /0.06912 AO per day for 8 idle workers/);
+  assert.equal(describeTunnelPricing(paid,8), "Connection: 2.0736 AO per 30 days for 8 workers\nBandwidth: 0.000001 AO per MB");
+  assert.equal(tunnelRates(paid).connection, "0.2592 AO per worker per 30 days");
+  const timeOnly = {...paid, prices:["100000","0","0"]};
+  assert.deepEqual(tunnelRates(timeOnly,8), {connection:"2.0736 AO per 30 days for 8 workers", bandwidth:"Free"});
+  assert.equal(tunnelRates({...paid, prices:["0","2","1"]},8).bandwidth, "0.000002 AO per MB sent, 0.000001 AO per MB received");
+  assert.deepEqual(tunnelRates({kind:"free",peer},8), {connection:"Free", bandwidth:"Free"});
+  assert.match(describeTunnelPricing({kind:"unknown",peer},8), /^Rates unavailable/);
   assert.notEqual(tunnelReviewKey(paid,3),tunnelReviewKey(paid,8));
   assert.notEqual(tunnelReviewKey(paid,8),tunnelReviewKey({...paid,deposit:"B".repeat(43)},8));
   assert.equal((await quote({...base,"p4-non-chargable-routes":[{template:"^/~tunnel@1[.]0/"}]})).kind,"free");
