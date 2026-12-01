@@ -386,3 +386,105 @@ export function asTunnelEntry(tunnel) {
     note: warnings.join(" · "),
   };
 }
+
+// Read the same public configuration that p4 uses for tunnel worker requests.
+const TUNNEL_AO = "0syT13r0s0tgPmIed95bJnuSqaD29HQNN8D3ElLSrsc";
+const id = /^[A-Za-z0-9_-]{43}$/;
+const paths = ["/~tunnel@1.0/register", "/~tunnel@1.0/response"];
+const meters = ["tunnel-seconds", "request-bytes", "response-bytes"];
+
+export function tunnelOrigin(peer) {
+  try {
+    const url = new URL(peer);
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        url.pathname === "/" && !url.search && !url.hash) return url.origin;
+  } catch {}
+  return "";
+}
+
+// Only interpret route expressions with the path syntax used by the canonical
+// payment examples. An unfamiliar operator policy needs a review at the broker.
+function freeRoute(template, path) {
+  if (typeof template !== "string" || template.length > 256) throw Error();
+  const pattern = template.replaceAll("[.]", "\\.");
+  if (!/^\^?[/~a-zA-Z0-9_@.\\/-]+(?:\([a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)*\))?(?:\.\*)?\$?$/.test(pattern)) throw Error();
+  return new RegExp(pattern).test(path);
+}
+
+export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) {
+  const base = tunnelOrigin(peer);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, 6000);
+  signal?.addEventListener("abort", cancel, { once: true });
+  async function info(path, optional = false) {
+    const res = await fetcher(base + "/~meta@1.0/info/" + path, {
+      headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: controller.signal,
+    });
+    if (optional && res.status === 404) return null;
+    if (!res.ok) throw Error();
+    const value = await res.json();
+    return value?.body ?? value;
+  }
+  async function entries(path, optional = false) {
+    const value = await info(path, optional);
+    if (value === null && optional) return [];
+    if (Array.isArray(value)) return value;
+    if (!value || typeof value !== "object") throw Error();
+    if (value.device || value.template) return [value];
+    const numbered = Object.keys(value).filter((k) => /^\d+(?:\+link)?$/.test(k));
+    if (numbered.length > 32 || (!numbered.length && Object.keys(value).some((k) => !["status","commitments"].includes(k)))) throw Error();
+    return Promise.all(numbered.map((k) => value[k]?.device || value[k]?.template ? value[k] : info(path + "/" + parseInt(k, 10))));
+  }
+  try {
+    if (!base || signal?.aborted) throw Error();
+    const [req, res] = await Promise.all([entries("on/request"), entries("on/response", true)]);
+    if (!req.some((hook) => hook.device === "tunnel@1.0" && hook.path === "request")) throw Error();
+    const p4 = (hook) => hook.device === "p4@1.0";
+    if (![...req, ...res].some(p4)) return { kind: "free", peer: base };
+    const routes = await entries("p4-non-chargable-routes", true);
+    const charged = paths.map((path) => !routes.some((r) => {
+      if (!r || Object.keys(r).some((k) => !["template","status","commitments"].includes(k))) throw Error();
+      return freeRoute(r.template, path);
+    }));
+    if (!charged.some(Boolean)) return { kind: "free", peer: base };
+    const [before, after] = [req.filter(p4), res.filter(p4)];
+    if (before.length !== 1 || after.length !== 1 ||
+        ![before[0], after[0]].every((h) => h["pricing-device"] === "metering@1.0" && h["ledger-device"] === "ao-payment@1.12" && !h.when)) throw Error();
+    const [deposit, token, rates] = await Promise.all([
+      info("ao-payment-deposit-address"), info("ao-payment-token"), info("metering-rates"),
+    ]);
+    if (!id.test(deposit) || token !== TUNNEL_AO || !rates || typeof rates !== "object") throw Error();
+    const prices = meters.map((key) => String(rates[key] ?? 0));
+    if (!prices.every((n) => /^\d{1,30}$/.test(n)) ||
+        Object.entries(rates).some(([k,v]) => !meters.includes(k) && !["commitments","status"].includes(k) && String(v) !== "0")) throw Error();
+    if (!prices.some((n) => BigInt(n) > 0n)) throw Error();
+    return { kind: "paid", peer: base, deposit, token, prices, charged };
+  } catch {
+    return { kind: "unknown", peer: base };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+function ao(units) {
+  const whole = units / 1000000000000n;
+  const fraction = (units % 1000000000000n).toString().padStart(12, "0").replace(/0+$/, "");
+  return String(whole) + (fraction ? "." + fraction : "") + " AO";
+}
+
+export function describeTunnelPricing(quote, workers) {
+  if (quote.kind === "free") return "Free tunnel";
+  if (quote.kind !== "paid") return "Pricing unavailable. This setup will not authorize tunnel charges.";
+  const [seconds, request, response] = quote.prices.map(BigInt);
+  const parts = [];
+  if (seconds && quote.charged[0]) parts.push(ao(seconds * BigInt(workers) * 86400n) + " per day for " + workers + " idle workers");
+  if (request) parts.push(ao(request * 1048576n) + " per MiB of metered requests");
+  if (response) parts.push(ao(response * 1048576n) + " per MiB of metered responses");
+  return parts.join(" · ");
+}
+
+export function tunnelReviewKey(quote, workers) {
+  return quote?.kind === "paid" ? JSON.stringify([quote.peer, quote.deposit, quote.token, quote.prices, quote.charged, workers]) : "";
+}

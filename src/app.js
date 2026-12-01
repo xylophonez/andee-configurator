@@ -6,7 +6,7 @@ import {
   ZONES,
 } from "./presets.js";
 import { initTheme } from "./theme.js";
-import { discoverTunnels, probeTunnel, asTunnelEntry } from "./tunnel-discovery.js";
+import { discoverTunnels, probeTunnel, asTunnelEntry, readTunnelPricing, describeTunnelPricing, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
 import "./andee-phone.js";
 import { publicConfigPreview } from "./provider-config.js";
 
@@ -622,6 +622,10 @@ function bindEvents() {
     render();
     refreshSelectedTunnel();
   });
+  el("tunnel-consent").addEventListener("change", () => {
+    reviewedTerms = el("tunnel-consent").checked ? displayedTerms : "";
+    render();
+  });
   el("tunnel-discover").addEventListener("click", runTunnelDiscovery);
   // A hand-typed tunnel gets the same treatment once the field settles.
   el("tunnel-peer").addEventListener("change", () => refreshSelectedTunnel());
@@ -700,6 +704,45 @@ function applyLayers() {
   render();
 }
 
+let pricingPeer;
+let pricingQuote;
+let pricingController;
+let pricingTimer;
+let reviewedTerms = "";
+let displayedTerms = "";
+
+function tunnelReview() {
+  const enabled = state.layers.some((layer) => ["full", "staked-bundler", "tunnel"].includes(layer));
+  const peer = enabled ? tunnelOrigin(normalizePeer(el("tunnel-peer").value)) : "";
+  const workers = Math.max(1, Math.min(32, parseInt(el("tunnel-workers").value, 10) || 8));
+  if (peer !== pricingPeer) {
+    clearTimeout(pricingTimer);
+    pricingController?.abort();
+    pricingController = new AbortController();
+    const controller = pricingController;
+    pricingQuote = null;
+    reviewedTerms = "";
+    pricingPeer = peer;
+    if (peer) pricingTimer = setTimeout(async () => {
+      const result = await readTunnelPricing(peer, { signal: controller.signal });
+      if (!controller.signal.aborted) { pricingQuote = result; render(); }
+    }, 180);
+  }
+  const terms = tunnelReviewKey(pricingQuote, workers);
+  if (terms !== displayedTerms) {
+    reviewedTerms = "";
+    displayedTerms = terms;
+  }
+  el("tunnel-consent").checked = !!terms && terms === reviewedTerms;
+  el("tunnel-consent-row").hidden = !terms;
+  el("tunnel-credit-hint").hidden = !terms;
+  el("tunnel-pricing").textContent = !peer ? "" : pricingQuote
+    ? describeTunnelPricing(pricingQuote, workers) : "Checking tunnel pricing…";
+  if (peer && !pricingQuote) throw new Error("Checking tunnel pricing…");
+  if (terms && terms !== reviewedTerms) throw new Error("Review the tunnel rates to continue.");
+  return terms ? peer : undefined;
+}
+
 function currentChoices() {
   return {
     layers: [...state.layers],
@@ -771,7 +814,8 @@ function render() {
     ? "Paste your extension wallet address to continue."
     : inAndee() ? "Next: Apply & close, then reopen PermawebOS." : "Next: Load JSON in PermawebOS, then Apply & close and reopen.";
   try {
-    const config = buildConfig(currentChoices());
+    const reviewedTunnelPeer = tunnelReview();
+    const config = buildConfig({ ...currentChoices(), reviewedTunnelPeer });
     const stripped = strippedKeys(config);
     if (stripped.length) {
       // Should be impossible; surfaced rather than silently shipped.

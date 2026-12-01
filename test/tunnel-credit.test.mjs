@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readTunnelPricing, describeTunnelPricing, tunnelReviewKey } from "../src/tunnel-discovery.js";
+import { buildConfig } from "../src/build-config.js";
+
+const peer = "https://broker.example";
+const router = {device: "tunnel@1.0", path:"request"};
+const p4 = {device:"p4@1.0","pricing-device":"metering@1.0","ledger-device":"ao-payment@1.12"};
+const base = {
+  "on/request": {"1+link":"opaque","2+link":"opaque"}, "on/request/1":p4, "on/request/2":router,
+  "on/response":p4, "ao-payment-deposit-address":{body:"A".repeat(43)},
+  "ao-payment-token":{body:"0syT13r0s0tgPmIed95bJnuSqaD29HQNN8D3ElLSrsc"},
+  "metering-rates":{"tunnel-seconds":100000,"request-bytes":1,"response-bytes":1},
+  "p4-non-chargable-routes":[{template:"^/~tunnel@1[.]0/(status|call)"}],
+};
+const quote = (data) => readTunnelPricing(peer, {fetcher: async (url) => {
+  const key = new URL(url).pathname.split("/info/")[1];
+  return data[key] === undefined ? new Response(null,{status:404}) : Response.json(data[key]);
+}});
+test("uses both worker routes, worker count and rates in the review", async () => {
+  const paid = await quote(base);
+  assert.equal(paid.kind, "paid");
+  assert.match(describeTunnelPricing(paid,8), /0.06912 AO per day for 8 idle workers/);
+  assert.notEqual(tunnelReviewKey(paid,3),tunnelReviewKey(paid,8));
+  assert.notEqual(tunnelReviewKey(paid,8),tunnelReviewKey({...paid,deposit:"B".repeat(43)},8));
+  assert.equal((await quote({...base,"p4-non-chargable-routes":[{template:"^/~tunnel@1[.]0/"}]})).kind,"free");
+  assert.equal((await quote({"on/request":router})).kind,"free");
+  assert.equal((await quote({})).kind,"unknown");
+  assert.equal((await quote({...base,"on/response":undefined})).kind,"unknown");
+});
+test("exports exactly the reviewed tunnel and leaves standard configs alone", () => {
+  const choices = {profile:"tunnel",tunnelPeer:peer};
+  const plain = buildConfig(choices);
+  assert.equal(plain["tunnel-paid-peers"],undefined);
+  assert.deepEqual(buildConfig({...choices, reviewedTunnelPeer:peer}), {...plain, "tunnel-paid-peers":[peer]});
+  assert.throws(() => buildConfig({...choices,reviewedTunnelPeer:"https://other.example"}),/Review/);
+});

@@ -53,6 +53,14 @@ export function capabilityById(id) {
  * @param {boolean} [choices.disableHyperbuddy]
  */
 export function buildConfig(choices) {
+  const config = composeConfig(choices);
+  if (!choices.reviewedTunnelPeer) return config;
+  const connection = config.on?.start?.find((hook) => hook.device === "tunnel@1.0" && hook.path === "connect");
+  if (!connection || connection.peer !== choices.reviewedTunnelPeer) throw new Error("Review the selected tunnel again.");
+  return sortKeys({ ...config, "tunnel-paid-peers": [connection.peer] });
+}
+
+function composeConfig(choices) {
   if (choices.layers?.includes("full") || choices.profile === "full") {
     if (choices.layers?.some((layer) => layer !== "full")) {
       throw new Error("Full already includes the agent, tunnel and bundler. Select it on its own.");
