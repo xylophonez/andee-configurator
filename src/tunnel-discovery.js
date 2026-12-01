@@ -402,14 +402,18 @@ export function tunnelOrigin(peer) {
   return "";
 }
 
-// Only interpret route expressions with the path syntax used by the canonical
-// payment examples. An unfamiliar operator policy needs a review at the broker.
+// A route expression is only ever tested against the two fixed worker paths,
+// so an operator's own policy (lookaheads, a leading PCRE "(?i)") is read as
+// written. One this browser cannot compile needs a review at the broker.
 function freeRoute(template, path) {
   if (typeof template !== "string" || template.length > 256) throw Error();
-  const pattern = template.replaceAll("[.]", "\\.");
-  if (!/^\^?[/~a-zA-Z0-9_@.\\/-]+(?:\([a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)*\))?(?:\.\*)?\$?$/.test(pattern)) throw Error();
-  return new RegExp(pattern).test(path);
+  const inline = /^(\^?)\(\?i\)/.exec(template);
+  const pattern = inline ? inline[1] + template.slice(inline[0].length) : template;
+  return new RegExp(pattern, inline ? "i" : "").test(path);
 }
+
+// Keys a HyperBEAM message carries besides its own fields.
+const MESSAGE_KEYS = ["commitments", "status", "hashpath", "ao-types"];
 
 export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) {
   const base = tunnelOrigin(peer);
@@ -433,7 +437,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     if (!value || typeof value !== "object") throw Error();
     if (value.device || value.template) return [value];
     const numbered = Object.keys(value).filter((k) => /^\d+(?:\+link)?$/.test(k));
-    if (numbered.length > 32 || (!numbered.length && Object.keys(value).some((k) => !["status","commitments"].includes(k)))) throw Error();
+    if (numbered.length > 32 || (!numbered.length && Object.keys(value).some((k) => !MESSAGE_KEYS.includes(k)))) throw Error();
     return Promise.all(numbered.map((k) => value[k]?.device || value[k]?.template ? value[k] : info(path + "/" + parseInt(k, 10))));
   }
   try {
@@ -452,11 +456,21 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
       } catch { /* Optional funding does not affect free admission. */ }
       return free;
     }
+    // A route is a path expression, or a message template exempting one signer
+    // (address, optionally for some paths), which leaves other nodes' charges as they are.
     const routes = await entries("p4-non-chargable-routes", true);
-    const charged = paths.map((path) => !routes.some((r) => {
-      if (!r || Object.keys(r).some((k) => !["template","status","commitments"].includes(k))) throw Error();
-      return freeRoute(r.template, path);
+    const templates = await Promise.all(routes.map(async (r, index) => {
+      if (!r || Object.keys(r).some((k) => !["template", ...MESSAGE_KEYS].includes(k))) throw Error();
+      const linked = typeof r.template === "string" && /^ao:[A-Za-z0-9_-]{43}$/.test(r.template);
+      return linked ? info("p4-non-chargable-routes/" + (index + 1) + "/template") : r.template;
     }));
+    const pathTemplates = templates.filter((t) => {
+      if (typeof t === "string") return true;
+      if (t && typeof t === "object" && id.test(t.address) &&
+          Object.keys(t).every((k) => k === "address" || k === "path" || MESSAGE_KEYS.includes(k))) return false;
+      throw Error();
+    });
+    const charged = paths.map((path) => !pathTemplates.some((t) => freeRoute(t, path)));
     if (!charged.some(Boolean)) return { kind: "free", peer: base };
     const [before, after] = [req.filter(p4), res.filter(p4)];
     if (before.length !== 1 || after.length !== 1 ||
@@ -467,7 +481,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     if (!id.test(deposit) || token !== TUNNEL_AO || !rates || typeof rates !== "object") throw Error();
     const prices = meters.map((key) => String(rates[key] ?? 0));
     if (!prices.every((n) => /^\d{1,30}$/.test(n)) ||
-        Object.entries(rates).some(([k,v]) => !meters.includes(k) && !["commitments","status"].includes(k) && String(v) !== "0")) throw Error();
+        Object.entries(rates).some(([k,v]) => !meters.includes(k) && !MESSAGE_KEYS.includes(k) && String(v) !== "0")) throw Error();
     if (!prices.some((n) => BigInt(n) > 0n)) throw Error();
     return { kind: "paid", peer: base, deposit, token, prices, charged };
   } catch {

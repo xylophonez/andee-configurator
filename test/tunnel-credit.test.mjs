@@ -62,3 +62,27 @@ test("tunnel-paid-peers is the connect hook's own peer string, also when the rev
   const paid = buildConfig({profile:"tunnel",tunnelPeer:"tunnel.example.com/",reviewedTunnelPeer:"https://tunnel.example.com/"});
   assert.deepEqual(paid["tunnel-paid-peers"], [hook.peer]);
 });
+
+test("reads a live P4 tariff: linked hooks, hashpaths, signer exemptions and a PCRE route", async () => {
+  const hp = {hashpath: "ao:" + "h".repeat(43)};
+  const live = {
+    "on/request": {"1": "ao:" + "a".repeat(43), "2": "ao:" + "b".repeat(43)},
+    "on/request/1": {...p4, "ledger-path": "/~node-process@1.0/ledger", ...hp},
+    "on/request/2": {...router, ...hp},
+    "on/response": {...p4, "ledger-path": "/~node-process@1.0/ledger", ...hp},
+    "ao-payment-deposit-address": base["ao-payment-deposit-address"],
+    "ao-payment-token": base["ao-payment-token"],
+    "metering-rates": {"tunnel-seconds": 55010, "request-bytes": 0, "response-bytes": 0, ...hp},
+    "p4-non-chargable-routes": {"1": "ao:" + "c".repeat(43), "2": "ao:" + "d".repeat(43)},
+    "p4-non-chargable-routes/1": {template: "ao:" + "e".repeat(43), ...hp},
+    "p4-non-chargable-routes/1/template": {address: "E".repeat(42) + "A", path: "^(?i)(?=.*?~[^/]*tunnel)(?=.*?/(?:register|response)(?:[&~/]|$))", ...hp},
+    "p4-non-chargable-routes/2": {template: "^(?i)(?!(?=.*?~[^/]*tunnel)(?=.*?/(?:register|response)(?:[&~/]|$)))", ...hp},
+  };
+  const q = await quote(live);
+  assert.equal(q.kind, "paid");
+  assert.deepEqual(q.prices, ["55010", "0", "0"]);
+  assert.deepEqual(q.charged, [true, true]);
+  assert.equal(describeTunnelPricing(q, 8), "Connection: 1.14068736 AO per 30 days for 8 workers\nBandwidth: Free");
+  // A route this browser cannot compile still needs a review at the broker.
+  assert.equal((await quote({...live, "p4-non-chargable-routes/2": {template: "(?<!"}})).kind, "unknown");
+});
