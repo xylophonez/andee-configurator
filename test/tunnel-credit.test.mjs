@@ -35,3 +35,16 @@ test("exports exactly the reviewed tunnel and leaves standard configs alone", ()
   assert.deepEqual(buildConfig({...choices, reviewedTunnelPeer:peer}), {...plain, "tunnel-paid-peers":[peer]});
   assert.throws(() => buildConfig({...choices,reviewedTunnelPeer:"https://other.example"}),/Review/);
 });
+
+test("allows optional AO deposits on a free broker without paid worker consent", async () => {
+  const free = await quote({
+    "on/request": router,
+    "ao-payment-deposit-address": base["ao-payment-deposit-address"],
+    "ao-payment-token": base["ao-payment-token"],
+    "ao-payment-ledger-path": {body: "/~node-process@1.0/ledger"},
+  });
+  assert.equal(free.kind, "free");
+  assert.equal(free.deposit, base["ao-payment-deposit-address"].body);
+  assert.equal(free.token, base["ao-payment-token"].body);
+  assert.equal(tunnelReviewKey(free, 8), "");
+});
