@@ -54,3 +54,11 @@ test("allows optional AO deposits on a free broker without paid worker consent",
   assert.equal(free.token, base["ao-payment-token"].body);
   assert.equal(tunnelReviewKey(free, 8), "");
 });
+
+test("tunnel-paid-peers is the connect hook's own peer string, also when the review had a trailing slash", () => {
+  const plain = buildConfig({profile:"tunnel",tunnelPeer:"tunnel.example.com/"});
+  const hook = plain.on.start.find((entry) => entry.device === "tunnel@1.0");
+  assert.equal(hook.peer, "https://tunnel.example.com");
+  const paid = buildConfig({profile:"tunnel",tunnelPeer:"tunnel.example.com/",reviewedTunnelPeer:"https://tunnel.example.com/"});
+  assert.deepEqual(paid["tunnel-paid-peers"], [hook.peer]);
+});

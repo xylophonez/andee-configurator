@@ -9,6 +9,8 @@ import {
   CAPABILITIES,
   P4_BOOTSTRAP_DEVICE,
   PROFILES,
+  TUNNEL_IMPL,
+  TUNNEL_SPEC,
   TUNNEL_TRUSTED,
 } from "./presets.js";
 import { agentConfig } from "./agent-config.js";
@@ -56,7 +58,10 @@ export function buildConfig(choices) {
   const config = composeConfig(choices);
   if (!choices.reviewedTunnelPeer) return config;
   const connection = config.on?.start?.find((hook) => hook.device === "tunnel@1.0" && hook.path === "connect");
-  if (!connection || connection.peer !== choices.reviewedTunnelPeer) throw new Error("Review the selected tunnel again.");
+  // The worker compares tunnel-paid-peers with its connect peer exactly, so write the hook's own string.
+  if (!connection || connection.peer !== normalizePeer(choices.reviewedTunnelPeer)) {
+    throw new Error("Review the selected tunnel again.");
+  }
   return sortKeys({ ...config, "tunnel-paid-peers": [connection.peer] });
 }
 
@@ -124,9 +129,9 @@ function composeConfig(choices) {
         hook: { result: "ignore" },
       });
       Object.assign(trusted, TUNNEL_TRUSTED);
-      if (choices.tunnelImpl && choices.tunnelImpl.trim()) {
-        trusted["tunnel@1.0"] = choices.tunnelImpl.trim();
-      }
+      const pins = tunnelPins(choices.tunnelImpl);
+      Object.assign(trusted, pins.trusted);
+      if (Object.keys(pins.names).length) nameResolverLists.push([pins.names]);
     }
 
     if (layer === "zone") {
@@ -222,6 +227,17 @@ function composeConfig(choices) {
 
   config["andee-profile-source"] = `andee-configurator/${layers.join("+") || "plain"}`;
   return sortKeys(withPackageIndex(activeLayers.has("ouroboros") ? withAgent(config, choices) : config, choices.deployment));
+}
+
+/**
+ * tunnel@1.0 pins. The release package is pinned by name and specification, as every package device is,
+ * so withPackageIndex indexes its block; another implementation from the advanced field by name only.
+ */
+function tunnelPins(impl) {
+  const pin = String(impl ?? "").trim();
+  if (!pin) return { names: {}, trusted: {} };
+  if (pin !== TUNNEL_IMPL) return { names: {}, trusted: { "tunnel@1.0": pin } };
+  return { names: { "tunnel@1.0": TUNNEL_SPEC }, trusted: { "tunnel@1.0": pin, [TUNNEL_SPEC]: pin } };
 }
 
 /** Index only the selected release blocks through the node's existing verified Arweave store. */
@@ -360,9 +376,9 @@ function buildStakedBundler(choices) {
       { device: "tunnel@1.0", path: "connect", method: "POST", peer, workers: clampInt(choices.tunnelWorkers, 1, 32, 8), hook: { result: "ignore" } },
     ] },
   };
-  if (choices.tunnelImpl && choices.tunnelImpl.trim()) {
-    config["trusted-devices"]["tunnel@1.0"] = choices.tunnelImpl.trim();
-  }
+  const pins = tunnelPins(choices.tunnelImpl);
+  Object.assign(config["trusted-devices"], pins.trusted);
+  Object.assign(config["name-resolvers"][0], pins.names);
   // Fixture routing is explicit. Public compositions inherit RC4's routes.
   if (d.mode === "lab") {
     const opts = { "http-client": "httpc", protocol: "http2", "ao-types": 'atom=("http-client" "protocol")' };

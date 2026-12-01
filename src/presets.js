@@ -17,21 +17,23 @@
 // about itself -- price, how many nodes trust it, which implementation it pins
 // -- is read from the router when it is probed.
 //
-// The measured platform preload supplies tunnel@1.0. Providers do not
+// tunnel@1.0 from the release package (signer y7iivTAE): it signs the register
+// and response paths for peers listed in tunnel-paid-peers. Providers do not
 // choose the implementation installed on the phone. Explicit operator pins
 // remain available through the advanced field.
+export const TUNNEL_SPEC = "Ob7UmDPimCL2Q1yi8yfH0QbUHUE8-CaGGlDuK-1gvDg";
 export const TUNNELS = [
   {
     id: "iloveao",
     name: "iloveao.online",
     peer: "https://iloveao.online",
-    impl: "",
+    impl: "RCjwoka8MA2YFHzGAShIHw5bMaOd7zbBrZEb_zeBvM4",
   },
 ];
 
 export const TUNNEL_PEER = TUNNELS[0].peer;
 
-// Empty selects the implementation supplied by the measured platform preload.
+// The release implementation. Empty in the advanced field keeps the platform preload's own.
 export const TUNNEL_IMPL = TUNNELS[0].impl;
 
 export function tunnelById(id) {

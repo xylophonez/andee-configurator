@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildConfig, normalizePeer, strippedKeys, RESERVED_BOOT_KEYS } from "../src/build-config.js";
-import { TUNNELS, TUNNEL_IMPL, TUNNEL_PEER, ZONES, tunnelById, tunnelByPeer } from "../src/presets.js";
+import { TUNNELS, TUNNEL_IMPL, TUNNEL_PEER, TUNNEL_SPEC, ZONES, tunnelById, tunnelByPeer } from "../src/presets.js";
 
 import { deployment, owner } from "./fixtures/full-deployment.mjs";
 
@@ -54,14 +54,21 @@ test("plain profile emits no tunnel, zone or bundler keys", () => {
   assert.equal(config["andee-profile-source"], "andee-configurator/plain");
 });
 
-test("tunnel profile uses the native preload and a connect hook", () => {
+test("tunnel profile pins the release tunnel package and adds a connect hook", () => {
   const config = buildConfig({ ...base, profile: "tunnel" });
-  const hook = config.on.start[0];
-  assert.equal(hook.device, "tunnel@1.0");
+  const hook = config.on.start.find((entry) => entry.device === "tunnel@1.0");
   assert.equal(hook.path, "connect");
   assert.equal(hook.peer, TUNNEL_PEER);
   assert.equal(hook.workers, 8);
+  assert.equal(config["name-resolvers"][0]["tunnel@1.0"], TUNNEL_SPEC);
+  assert.equal(config["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
+  assert.equal(config["trusted-devices"][TUNNEL_SPEC], TUNNEL_IMPL);
+});
+
+test("an empty tunnel implementation keeps the platform preload's own", () => {
+  const config = buildConfig({ ...base, profile: "tunnel", tunnelImpl: "" });
   assert.equal(config["trusted-devices"]?.["tunnel@1.0"], undefined);
+  assert.equal(config["name-resolvers"], undefined);
 });
 
 test("zone member joins exactly the named zone", () => {
@@ -205,13 +212,14 @@ test("a zone layer may host without forcing public access", () => {
   assert.equal(config["trusted-devices"], undefined);
 });
 
-test("iloveao.online is the only built-in tunnel and uses the platform implementation", () => {
+test("iloveao.online is the only built-in tunnel and uses the release tunnel package", () => {
   assert.equal(TUNNEL_PEER, "https://iloveao.online");
   assert.deepEqual(TUNNELS.map((tunnel) => tunnel.peer), ["https://iloveao.online"]);
   assert.equal(tunnelById("mystical"), undefined);
   assert.equal(tunnelById("smoke"), undefined);
-  assert.equal(TUNNEL_IMPL, "");
-  assert.equal(TUNNELS[0].impl, "");
+  assert.equal(TUNNEL_SPEC, "Ob7UmDPimCL2Q1yi8yfH0QbUHUE8-CaGGlDuK-1gvDg");
+  assert.equal(TUNNEL_IMPL, "RCjwoka8MA2YFHzGAShIHw5bMaOd7zbBrZEb_zeBvM4");
+  assert.equal(TUNNELS[0].impl, TUNNEL_IMPL);
 });
 
 test("no router carries a hard-coded description", () => {
@@ -225,11 +233,11 @@ test("no router carries a hard-coded description", () => {
   }
 });
 
-test("selecting a tunnel retains the platform implementation by default", () => {
+test("selecting a built-in tunnel pins the release tunnel package", () => {
   for (const tunnel of TUNNELS) {
     const config = buildConfig({ layers: ["tunnel"], tunnelPeer: tunnel.peer, tunnelImpl: tunnel.impl });
-    assert.equal(config.on.start[0].peer, tunnel.peer);
-    assert.equal(config["trusted-devices"]?.["tunnel@1.0"], undefined);
+    assert.equal(config.on.start.find((entry) => entry.device === "tunnel@1.0").peer, tunnel.peer);
+    assert.equal(config["trusted-devices"]["tunnel@1.0"], tunnel.impl);
   }
 });
 

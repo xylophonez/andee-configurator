@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildConfig, strippedKeys } from "../src/build-config.js";
-import { AGENT_DEVICES, CAPABILITIES, PROFILES, TUNNELS, TUNNEL_IMPL, TUNNEL_PEER } from "../src/presets.js";
+import { AGENT_DEVICES, CAPABILITIES, PROFILES, TUNNELS, TUNNEL_IMPL, TUNNEL_PEER, TUNNEL_SPEC } from "../src/presets.js";
 import { publicConfigPreview } from "../src/provider-config.js";
 import { deployment, owner } from "./fixtures/full-deployment.mjs";
 
@@ -160,5 +160,15 @@ test("choosing a known provider only changes Full's tunnel peer", () => {
     hook.peer = TUNNEL_PEER;
     assert.deepEqual(selected, alternate);
   }
-  assert.equal(selected["trusted-devices"]["tunnel@1.0"], undefined);
+  assert.equal(selected["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
+});
+
+test("Full pins the release tunnel package by name and specification", () => {
+  const config = buildConfig({ ...choices, tunnelPeer: TUNNEL_PEER, tunnelImpl: TUNNEL_IMPL });
+  assert.equal(config["name-resolvers"][0]["tunnel@1.0"], TUNNEL_SPEC);
+  assert.equal(config["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
+  assert.equal(config["trusted-devices"][TUNNEL_SPEC], TUNNEL_IMPL);
+  const custom = buildConfig({ ...choices, tunnelPeer: TUNNEL_PEER, tunnelImpl: "T".repeat(43) });
+  assert.equal(custom["name-resolvers"][0]["tunnel@1.0"], undefined);
+  assert.equal(custom["trusted-devices"][TUNNEL_SPEC], undefined);
 });

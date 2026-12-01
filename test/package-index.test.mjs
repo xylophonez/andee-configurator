@@ -57,3 +57,13 @@ test("invalid selected confirmation heights cannot generate a setup", () => {
     assert.throws(() => build(["full"], { ...deployment, packageBlocks: { ...deployment.packageBlocks, [pin]: block } }), /confirmation blocks/);
   }
 });
+
+test("the release tunnel package indexes its block ahead of the connect hook", async () => {
+  const { TUNNEL_IMPL } = await import("../src/presets.js");
+  const config = build(["tunnel"], deployment, { tunnelPeer: "https://iloveao.online", tunnelImpl: TUNNEL_IMPL });
+  const hooks = indexHooks(config);
+  assert.deepEqual(hooks.map((h) => h["package-request"].from), [deployment.packageBlocks[TUNNEL_IMPL]]);
+  const starts = config.on.start;
+  assert.ok(starts.indexOf(hooks[0]) < starts.findIndex((h) => h.device === "tunnel@1.0"));
+  assert.deepEqual(indexHooks(build(["tunnel"], deployment, { tunnelPeer: "https://iloveao.online", tunnelImpl: "" })), []);
+});
