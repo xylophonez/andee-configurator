@@ -441,7 +441,17 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     const [req, res] = await Promise.all([entries("on/request"), entries("on/response", true)]);
     if (!req.some((hook) => hook.device === "tunnel@1.0" && hook.path === "request")) throw Error();
     const p4 = (hook) => hook.device === "p4@1.0";
-    if (![...req, ...res].some(p4)) return { kind: "free", peer: base };
+    if (![...req, ...res].some(p4)) {
+      const free = { kind: "free", peer: base };
+      try {
+        const [deposit, token, ledger] = await Promise.all([
+          info("ao-payment-deposit-address", true), info("ao-payment-token", true), info("ao-payment-ledger-path", true),
+        ]);
+        if (id.test(deposit) && token === TUNNEL_AO && ledger === "/~node-process@1.0/ledger")
+          return { ...free, deposit, token };
+      } catch { /* Optional funding does not affect free admission. */ }
+      return free;
+    }
     const routes = await entries("p4-non-chargable-routes", true);
     const charged = paths.map((path) => !routes.some((r) => {
       if (!r || Object.keys(r).some((k) => !["template","status","commitments"].includes(k))) throw Error();
