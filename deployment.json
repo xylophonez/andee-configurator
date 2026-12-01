@@ -40,59 +40,59 @@
   "agent": {
     "devices": {
       "agent@1.0": {
-        "spec": "U5uk8Cwvnik3kM5tXE5LEeBEJ4rXsWVZEZdqHfUrxx8",
-        "implementation": "HytM-0M7Zn2gPjJqSvXKlhKyqeT4ooFZMB-jA2XregI"
+        "spec": "CzbIPT898bjF4udcBOsStsYmBWDrkmr6R568E_lbY5I",
+        "implementation": "QKDMl5Z5zJa1kMG0vEaCPRf6je3xsPb9-oNQkPyb9Jk"
       },
       "inference@1.0": {
-        "spec": "lIcqL4LwvyHwCOIImyOjvx5_0cylZPkfZM1v7hhG9Co",
-        "implementation": "Jf8wytAkiVDeCjCGszVdRaA6eTCek0sPIy0KDcJTtlg"
+        "spec": "2xEDzYF5cd6otV_UtCpoY8yFl163du3ZH6VnkM3FrIg",
+        "implementation": "fNCbCISQXPZDFXyO1C6AihqoyBt5W1K14Jq9EG1aKiY"
       },
       "intelligence-pool@1.0": {
-        "spec": "a4xD7fZycx0d33FkXTFVK2Imp2_wk7xM8JpYV_J3VmE",
-        "implementation": "r8jzFXWesQVm6xGs_gXhiZsA9r2c7yalRO-Taqimdko"
+        "spec": "NZdcNaIIHEVdkKuMfhlbJ9KwU2YUPHeBkQD8iw3emZc",
+        "implementation": "2I57uXckm3hiY_hU9lFjCVS8sIl6DCvce0mxZMh7xgc"
       },
       "ouroboros@1.0": {
-        "spec": "PuTHhg_U1-tWEW93QRJT9_yZ9QprFcfXUUwT7GfEh3g",
-        "implementation": "RHPTXRO42dLmKeoqPS0Z6v1uSaTcdTIvqTWowc1o8jc"
+        "spec": "c6rCwc4-Z1AT2G3E4x_F-U4-fFHtfMGyJEAzp_pF2IM",
+        "implementation": "5ReJxlKeDCaLorcqQe49Q-3zUlwL_9StbD4hafclIGw"
       },
       "ouroboros-space@1.0": {
-        "spec": "uXdSJJbsvwS9FUlAY91RoGgiWd72hJMrMq3oa-QTQWE",
-        "implementation": "Qj_e_VYV3GwdL2vmnr-SlWrgIXQ5bfs-w3P2QYXvRWQ"
+        "spec": "Fh5NWkkx78_-_zTpM8REHKhv4uxxSzsK0JoLx43JPeY",
+        "implementation": "yfHQWHmcSYP_crAXSfKkL6thpfXbkdOz7EiJt0hLcGI"
       },
       "weavemail@1.0": {
-        "spec": "Gjb-BbxoxmNC6YFFrWARJ5-FtlPxEVpy897TH9mp-2Y",
-        "implementation": "SpYmBpZ1HRti2XPDmw2Mzbf_xalAbH9p5yMC4evcCzY"
+        "spec": "CskKOgjQ55Wc3xKmoEppNvgbUFCpR2BMP9hWjeM0JSU",
+        "implementation": "-3dUu13ALSGWUzf8C8YqfqCV3FBeVw5W3ImKCI4swHk"
       }
     }
   },
   "packageBlocks": {
+    "-3dUu13ALSGWUzf8C8YqfqCV3FBeVw5W3ImKCI4swHk": 2053820,
     "-Bo3UQRlNM6KGiNiQNMVhSPaiz8mmLPsTVuxgSGw6Ac": 2031562,
     "1SueGAiqQ5LC5HwBe7QDR3sNF0eeW8tuUAD8HbBgnA8": 2030648,
+    "2I57uXckm3hiY_hU9lFjCVS8sIl6DCvce0mxZMh7xgc": 2053820,
+    "2xEDzYF5cd6otV_UtCpoY8yFl163du3ZH6VnkM3FrIg": 2053820,
+    "5ReJxlKeDCaLorcqQe49Q-3zUlwL_9StbD4hafclIGw": 2053820,
     "7PTjB4DqOZLPIGHZkN_aGE9mcvGMLrwwjQQrqe3CBqc": 2030648,
     "9jhvwDGcaAlQJAjMsxVm8pFvoS4kpD7cinz0L4r-Vn0": 2030648,
     "BcnzCY4CoT9b2qGqQF1HTbRjZfIeFMmP9vZjlj5nVTM": 2031562,
-    "Gjb-BbxoxmNC6YFFrWARJ5-FtlPxEVpy897TH9mp-2Y": 2053601,
-    "HytM-0M7Zn2gPjJqSvXKlhKyqeT4ooFZMB-jA2XregI": 2053601,
-    "Jf8wytAkiVDeCjCGszVdRaA6eTCek0sPIy0KDcJTtlg": 2053601,
+    "CskKOgjQ55Wc3xKmoEppNvgbUFCpR2BMP9hWjeM0JSU": 2053820,
+    "CzbIPT898bjF4udcBOsStsYmBWDrkmr6R568E_lbY5I": 2053820,
+    "Fh5NWkkx78_-_zTpM8REHKhv4uxxSzsK0JoLx43JPeY": 2053820,
+    "NZdcNaIIHEVdkKuMfhlbJ9KwU2YUPHeBkQD8iw3emZc": 2053820,
     "Nu-wM8Pdq4r6MTOKYFXnM6Jn0vAeGI732l-TsOcmazY": 1940677,
-    "PuTHhg_U1-tWEW93QRJT9_yZ9QprFcfXUUwT7GfEh3g": 2053601,
-    "Qj_e_VYV3GwdL2vmnr-SlWrgIXQ5bfs-w3P2QYXvRWQ": 2053601,
+    "QKDMl5Z5zJa1kMG0vEaCPRf6je3xsPb9-oNQkPyb9Jk": 2053820,
     "Qura03s219L4NUdIgwfrijbCP2Iqd9fpvKSZTavphU4": 2025980,
-    "RHPTXRO42dLmKeoqPS0Z6v1uSaTcdTIvqTWowc1o8jc": 2053601,
-    "SpYmBpZ1HRti2XPDmw2Mzbf_xalAbH9p5yMC4evcCzY": 2053601,
-    "U5uk8Cwvnik3kM5tXE5LEeBEJ4rXsWVZEZdqHfUrxx8": 2053601,
     "VdTDoEAiWyFo3_kdY956uIafenLprV_BDf2D_d-5WNQ": 2030648,
     "XW9Ou-scm-HQoKVz9P038Mc6MtCVdrPcY01dvStNVLQ": 2025980,
     "YZGvdwFCmDUKonMmzm68wB2CYOFWalwyOmuRVwY7TGU": 2025980,
-    "a4xD7fZycx0d33FkXTFVK2Imp2_wk7xM8JpYV_J3VmE": 2053601,
+    "c6rCwc4-Z1AT2G3E4x_F-U4-fFHtfMGyJEAzp_pF2IM": 2053820,
     "ca7JF1lEZQO8L_if_QhM2bK_aibRTdDm7ktBSl7UQYM": 2031562,
+    "fNCbCISQXPZDFXyO1C6AihqoyBt5W1K14Jq9EG1aKiY": 2053820,
     "iETYyTUYDzvL289qyIpseegjWaR788Pn9I1X5xK4GkA": 2025980,
     "jqDxdEEIAbFkDLzh1S54ONVdnxH9OMWEraBZJ0LmzDk": 2030648,
-    "lIcqL4LwvyHwCOIImyOjvx5_0cylZPkfZM1v7hhG9Co": 2053601,
     "lSxFQKm5hZT6x0z16rR98bpPtSfN67EhTU7MfX7KNgM": 2031562,
     "oeJGtUCutNdfszNuwGs0r7VW_inRhuFl_nDYraIRWjk": 1940677,
-    "r8jzFXWesQVm6xGs_gXhiZsA9r2c7yalRO-Taqimdko": 2053601,
     "tnn8e_CoDFdKxllIfr3UtfWofTuJFwMMLOBvYV_pZqw": 2030648,
-    "uXdSJJbsvwS9FUlAY91RoGgiWd72hJMrMq3oa-QTQWE": 2053601
+    "yfHQWHmcSYP_crAXSfKkL6thpfXbkdOz7EiJt0hLcGI": 2053820
   }
 }

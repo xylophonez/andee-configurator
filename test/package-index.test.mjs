@@ -13,7 +13,7 @@ test("Full's complete current release is covered by five bounded native index ho
   assert.equal(pins.size, 24);
   for (const pin of pins) assert.ok(Number.isSafeInteger(deployment.packageBlocks[pin]), `Missing confirmed block for ${pin}`);
   const hooks = indexHooks(config);
-  assert.deepEqual(hooks.map((hook) => hook["package-request"].from), [2053601, 2031562, 2030648, 2025980, 1940677]);
+  assert.deepEqual(hooks.map((hook) => hook["package-request"].from), [2053820, 2031562, 2030648, 2025980, 1940677]);
   for (const hook of hooks) {
     assert.deepEqual(hook["package-base"], { device: "copycat@1.0" });
     const block = hook["package-request"].from;
@@ -40,7 +40,7 @@ test("indexing precedes application startup without changing pins, trust, routes
     assert.deepEqual(restored, before);
     assert.deepEqual(after.on.start.slice(hooks.length), before.on?.start || []);
   }
-  assert.deepEqual(indexHooks(build(["ouroboros"])).map((h) => h["package-request"].from), [2053601]);
+  assert.deepEqual(indexHooks(build(["ouroboros"])).map((h) => h["package-request"].from), [2053820]);
 });
 
 test("unselected blocks and explicit custom tunnel pins do not add indexing work", () => {
