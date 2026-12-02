@@ -15,6 +15,27 @@ import {
 } from "./presets.js";
 import { agentConfig } from "./agent-config.js";
 
+// AndEE's andee.json sets `on`, and HyperBEAM merges a node message over its
+// defaults shallowly (hb_http_server.erl), so a node gets no request hooks
+// unless the config writes them. This is HyperBEAM's default chain
+// (hb_opts.erl:539-570) without name@1.0: the tunnel removes its routing host
+// before forwarding, and host-name rewriting would keep an empty root from
+// reaching HyperBEAM's Hyperbuddy redirect.
+const TUNNELLED_REQUEST_HOOKS = [
+  { device: "rate-limit@1.0" },
+  {
+    device: "auth-hook@1.0",
+    path: "request",
+    when: { keys: ["authorization", "!"] },
+    "secret-provider": {
+      device: "http-auth@1.0",
+      "access-control": { device: "http-auth@1.0" },
+    },
+  },
+  { device: "manifest@1.0" },
+  { device: "blacklist@1.0" },
+];
+
 export const RESERVED_BOOT_KEYS = [
   "access-remote-cache-for-client",
   "arweave-index-store",
@@ -77,23 +98,6 @@ function composeConfig(choices) {
     return sortKeys(withPackageIndex({
       ...full,
       "andee-profile-source": "andee-configurator/full",
-      // Full uses the tunnel, which removes its routing host before forwarding.
-      // Keep the native request chain without host-name rewriting so an empty
-      // root reaches HyperBEAM's Hyperbuddy redirect. P4 is prepended at boot.
-      on: { ...full.on, request: [
-        { device: "rate-limit@1.0" },
-        {
-          device: "auth-hook@1.0",
-          path: "request",
-          when: { keys: ["authorization", "!"] },
-          "secret-provider": {
-            device: "http-auth@1.0",
-            "access-control": { device: "http-auth@1.0" },
-          },
-        },
-        { device: "manifest@1.0" },
-        { device: "blacklist@1.0" },
-      ] },
       // The owner and beneficiary bundle for free; other signers keep byte pricing
       // (lapee-p4-bootstrap@1.13).
       "faff-allow-list": [...new Set([full.admin, full["bundler-beneficiary"]])],
@@ -349,15 +353,14 @@ function buildStakedBundler(choices) {
     ...DEFAULT_NAME_RESOLVERS,
   ];
   paid.on.start[0] = { device: "lapee-p4-bootstrap@1.13" };
-  delete paid.on.request;
-  // The bootstrap owns the ledger, request/response processors and payout.
-  // Inherit HyperBEAM's request hooks; do not copy or replace them here.
+  // The bootstrap owns the ledger, request/response processors and payout, and
+  // prepends P4 to this chain at boot.
   const config = {
     ...paid,
     "andee-profile-source": "andee-configurator/staked-bundler",
     // HyperBEAM already uses https://arweave.net; write only another gateway.
     ...(gateway === "https://arweave.net" ? {} : { gateway }),
-    on: { ...paid.on, start: [
+    on: { ...paid.on, request: structuredClone(TUNNELLED_REQUEST_HOOKS), start: [
       ...paid.on.start,
       { device: "tunnel@1.0", path: "connect", method: "POST", peer, workers: clampInt(choices.tunnelWorkers, 1, 32, 8), hook: { result: "ignore" } },
     ] },

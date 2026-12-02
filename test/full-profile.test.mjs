@@ -23,7 +23,7 @@ test("Full is first and preserves the complete paid composition while adding the
   const paid = buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner });
   assert.deepEqual(config.on.start, paid.on.start);
   assert.deepEqual(config.routes, paid.routes);
-  assert.equal(paid.on.request, undefined, "other profiles inherit the native request hooks");
+  assert.deepEqual(paid.on.request, config.on.request, "the tunnelled bundler gets Full's request protection");
   assert.equal(config["allow-rejected-peer-attestation"], undefined, "HyperBEAM defaults it to false");
   assert.equal(config["zone-allow"], undefined, "staking owns zone selection");
   assert.equal(config["bundler-beneficiary"], owner);
@@ -51,7 +51,8 @@ test("tunneled Full preserves request protection and lets the bare root reach Hy
   assert.ok(config["trusted-devices"]["intelligence-pool@1.0"], "the package is pinned by name");
   assert.equal(config["default-index"], undefined, "retain the runtime's enabled Hyperbuddy index");
   assert.equal(buildConfig({ profile: "plain" }).on, undefined);
-  assert.equal(buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner }).on.request, undefined);
+  // AndEE's andee.json sets on, so a chain that is not written is not there.
+  assert.deepEqual(buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner }).on.request, config.on.request);
 });
 
 test("Full lets the owner bundle for free and leaves the staked bundler priced", () => {

@@ -46,7 +46,8 @@ test("recommended preset composes v0.11 devices without phone-specific input", (
   assert.ok(config["name-resolvers"][0]["ao-payment@1.0"]);
   assert.equal(config["name-resolvers"][0]["ao-payment@1.0"], deployment.payments.devices["ao-payment@1.11"].spec);
   assert.equal(config["paid-auto-withdraw"], undefined);
-  assert.equal(config.on.request, undefined);
+  assert.deepEqual(config.on.request.map((hook) => hook.device),
+    ["rate-limit@1.0", "auth-hook@1.0", "manifest@1.0", "blacklist@1.0"], "andee.json sets on, so the chain is written");
   assert.equal(config["paid-request-hooks"], undefined);
   assert.equal(config["bundler-max-items"], undefined, "dev_bundler defaults to 1000");
   assert.equal(config["lapee-bundler-completed-item-retention-ms"], undefined);
