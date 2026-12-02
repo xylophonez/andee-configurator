@@ -21,7 +21,7 @@ test("recommended preset composes v0.11 devices without phone-specific input", (
   assert.deepEqual(strippedKeys(config), []);
   assert.equal(config["zone-self-url"], undefined);
   assert.equal(config["public-url"], undefined);
-  assert.equal(config["allow-rejected-peer-attestation"], false);
+  assert.equal(config["allow-rejected-peer-attestation"], undefined, "HyperBEAM defaults it to false");
   assert.equal(config["zone-allow"], undefined);
   assert.equal(config["zone-ring-address"], undefined);
   assert.equal(config.on.start[1].path, "connect");
@@ -37,8 +37,8 @@ test("recommended preset composes v0.11 devices without phone-specific input", (
   assert.equal(config["bundler-beneficiary"], beneficiary);
   assert.equal(config.on.start[0].device, deployment.payments.devices["lapee-p4-bootstrap@1.13"].spec);
   assert.equal(config["ao-payment-ledger-path"], "/ledger~node-process@1.0");
-  assert.equal(config["arweave-byte-price"], "dynamic");
-  assert.equal(config["bundler-free-byte-limit"], 0);
+  assert.equal(config["arweave-byte-price"], undefined, "byte pricing defaults to dynamic");
+  assert.equal(config["bundler-free-byte-limit"], undefined, "byte pricing defaults to no free bytes");
   assert.equal(config["simple-pay-price"], 0);
   for (const [device, pin] of Object.entries(deployment.payments.devices)) {
     assert.equal(config["trusted-devices"][device], pin.implementation);
@@ -48,7 +48,7 @@ test("recommended preset composes v0.11 devices without phone-specific input", (
   assert.equal(config["paid-auto-withdraw"], undefined);
   assert.equal(config.on.request, undefined);
   assert.equal(config["paid-request-hooks"], undefined);
-  assert.equal(config["bundler-max-items"], 1000);
+  assert.equal(config["bundler-max-items"], undefined, "dev_bundler defaults to 1000");
   assert.equal(config["lapee-bundler-completed-item-retention-ms"], undefined);
   assert.ok(!JSON.stringify(config).includes("lapee-bundler-gc"));
   assert.equal(config["ao-payment-ledger"], undefined);
@@ -67,7 +67,7 @@ test("incomplete deployment and mixed legacy layers cannot produce a download", 
 test("live uploads require explicit live-test mode and HTTPS", () => {
   const live = { ...deployment, mode: "live-test", gateway: "https://arweave.net" };
   const config = build(live);
-  assert.equal(config.gateway, live.gateway);
+  assert.equal(config.gateway, undefined, "HyperBEAM already uses arweave.net");
   assert.equal(config.routes, undefined);
   assert.equal(config["paid-auto-withdraw"], undefined);
   assert.throws(() => build({ ...live, gateway: "http://arweave.net" }), /HTTPS/);
@@ -114,7 +114,7 @@ test("stale deployment zone and staking settings cannot constrain the node", () 
 test("production forbids private endpoints and test manifests cannot become the public default", async () => {
   const production = { ...deployment, mode: "production", gateway: "https://arweave.net",
     tunnel: { ...deployment.tunnel, peer: "https://broker.public-domain.com" } };
-  assert.equal(build(production)["bundler-max-items"], 1000);
+  assert.equal(build(production)["bundler-max-items"], undefined);
   for (const gateway of ["http://arweave.net", "https://192.168.1.2", "https://lab.home.arpa", "https://localhost", "https://[::1]"]) {
     assert.throws(() => build({ ...production, gateway }), /HTTPS/);
   }

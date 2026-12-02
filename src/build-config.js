@@ -165,38 +165,14 @@ function composeConfig(choices) {
         "http-client-prefer-ipv4": true,
         "trusted-device-signers": BUNDLER_SIGNERS,
         "bundler-beneficiary": beneficiary,
-        "bundler-ans104": "https://up.arweave.net:443",
-        "bundler-premium": 0,
-        "bundler-free-byte-limit": 0,
-        "bundler-max-items": clampInt(choices.maxItems, 1, 10000, 1000),
         "bundler-max-bundle-dispatch-delay": 2000,
         "lapee-bundler-completed-item-retention-ms": 900000,
         // P4 routes bundler uploads to live Arweave-byte quotes in AO base
         // units. Keep the legacy simple-pay default from the paid profile.
         "simple-pay-price": 0,
         "ao-payment-ledger-path": "/ledger~node-process@1.0",
-        "arweave-byte-price": "dynamic",
         "arweave-mempool-copycat-on-bundle-complete": true,
         "arweave-mempool-progress": true,
-        // Live but zero-priced, the pattern already shipped for
-        // beam-reductions. An absent rate folds to zero anyway; listing the
-        // resources makes them discoverable to an operator who wants to
-        // charge for the traffic this node carries. Names must be lowercase
-        // dash-form: metering@1.0 looks them up verbatim, so "meta_bytes_in"
-        // would silently price to zero.
-        //
-        // These are meta@1.0's meters, not the tunnel's. They count every
-        // request the node handles rather than relayed traffic alone, so
-        // pricing them here tolls this node's own callers -- which is the
-        // point when the node is serving, and a mistake if the intent was to
-        // charge only for a tunnel. Directions are from this node's side:
-        // meta-bytes-in is what arrives, meta-bytes-out is what it returns.
-        "metering-rates": {
-          "beam-reductions": 0,
-          "meta-bytes-in": 0,
-          "meta-bytes-out": 0,
-          "meta-request-ms": 0,
-        },
         "router-opts": {
           offered: [
             { template: "/.*~process@1.0/.*", price: 0 },
@@ -205,6 +181,9 @@ function composeConfig(choices) {
           ],
         },
       });
+      // Only a non-default batch size is written; dev_bundler defaults to 1000.
+      const maxItems = clampInt(choices.maxItems, 1, 10000, 1000);
+      if (maxItems !== 1000) config["bundler-max-items"] = maxItems;
       config.on = { ...(config.on || {}), request: [{ device: "manifest@1.0" }] };
     }
   }
@@ -369,8 +348,8 @@ function buildStakedBundler(choices) {
   const config = {
     ...paid,
     "andee-profile-source": "andee-configurator/staked-bundler",
-    "allow-rejected-peer-attestation": false,
-    gateway,
+    // HyperBEAM already uses https://arweave.net; write only another gateway.
+    ...(gateway === "https://arweave.net" ? {} : { gateway }),
     on: { ...paid.on, start: [
       ...paid.on.start,
       { device: "tunnel@1.0", path: "connect", method: "POST", peer, workers: clampInt(choices.tunnelWorkers, 1, 32, 8), hook: { result: "ignore" } },

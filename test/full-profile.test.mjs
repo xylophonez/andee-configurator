@@ -24,7 +24,7 @@ test("Full is first and preserves the complete paid composition while adding the
   assert.deepEqual(config.on.start, paid.on.start);
   assert.deepEqual(config.routes, paid.routes);
   assert.equal(paid.on.request, undefined, "other profiles inherit the native request hooks");
-  assert.equal(config["allow-rejected-peer-attestation"], false);
+  assert.equal(config["allow-rejected-peer-attestation"], undefined, "HyperBEAM defaults it to false");
   assert.equal(config["zone-allow"], undefined, "staking owns zone selection");
   assert.equal(config["bundler-beneficiary"], owner);
   assert.equal(config["ao-payment-ledger-path"], paid["ao-payment-ledger-path"]);

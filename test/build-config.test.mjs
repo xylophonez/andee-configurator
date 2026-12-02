@@ -98,7 +98,15 @@ test("bundler route rank stays separate from the live AO upload quote", () => {
   const config = buildConfig({ ...base, profile: "bundler", price: "1000000000" });
   assert.equal(config["simple-pay-price"], 0);
   assert.deepEqual(config["router-opts"].offered.map((route) => route.price), [0, 0, 0]);
-  assert.equal(config["arweave-byte-price"], "dynamic");
+  assert.equal(config["arweave-byte-price"], undefined, "byte pricing defaults to dynamic");
+});
+
+test("only defaults are left out: a non-default batch size is still written", () => {
+  assert.equal(buildConfig({ ...base, profile: "bundler", maxItems: 50 })["bundler-max-items"], 50);
+  assert.equal(buildConfig({ ...base, profile: "bundler" })["bundler-max-items"], undefined);
+  for (const key of ["bundler-ans104", "bundler-premium", "bundler-free-byte-limit", "metering-rates"]) {
+    assert.equal(buildConfig({ ...base, profile: "bundler" })[key], undefined, key);
+  }
 });
 
 test("bundler without a beneficiary is refused rather than silently misconfigured", () => {
