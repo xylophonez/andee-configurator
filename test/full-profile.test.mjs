@@ -188,3 +188,10 @@ test("Full pins the release tunnel package by name", () => {
   assert.equal(custom["name-resolvers"][0]["tunnel@1.0"], undefined);
   assert.equal(custom["trusted-devices"][TUNNEL_SPEC], undefined);
 });
+
+test("Full sets no signer list: every package it loads is pinned or ships with the node", () => {
+  const config = buildConfig(choices);
+  assert.equal(config["trusted-device-signers"], undefined);
+  assert.throws(() => buildConfig({ ...choices, deployment: { ...deployment, payments: { ...deployment.payments, signers: [] } } }), /signers/);
+  assert.equal(buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner })["trusted-device-signers"], undefined);
+});

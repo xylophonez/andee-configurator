@@ -311,7 +311,12 @@ function buildStakedBundler(choices) {
   if (!Array.isArray(d.payments.signers) || d.payments.signers.length === 0) {
     throw new Error("Payment package signers must be configured.");
   }
-  paid["trusted-device-signers"] = d.payments.signers.map((signer) => id(signer, "Payment package signer"));
+  d.payments.signers.forEach((signer) => id(signer, "Payment package signer"));
+  // Every package this composition loads is pinned in trusted-devices or ships
+  // preloaded (faff, p4, simple-pay, metering, tunnel) or in the APK (andock), and
+  // pinned loads skip the signer check (hb_device_load.erl:231-241). No signer
+  // list, so an unpinned reference is refused instead of fetched.
+  delete paid["trusted-device-signers"];
   // The reviewed release replaces the bundler layer's June pins. Each package is
   // pinned by name: HyperBEAM loads trusted-devices by the reference it is given,
   // and lapee-p4-bootstrap@1.13 and arweave-byte-pricing@1.11 use the plain name
