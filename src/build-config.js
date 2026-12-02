@@ -307,7 +307,9 @@ function buildStakedBundler(choices) {
   // pinned by name: HyperBEAM loads trusted-devices by the reference it is given,
   // and lapee-p4-bootstrap@1.13 and arweave-byte-pricing@1.11 use the plain name
   // when name-resolvers has no entry for it.
-  const trusted = { "bundler-settlement@1.0": paid["trusted-devices"]["bundler-settlement@1.0"] };
+  // bundler-settlement@1.0 is not pinned: the bootstrap looks its reference up
+  // but never uses it, and no other runtime reads it.
+  const trusted = {};
   const released = {};
   for (const name of PAYMENT_DEVICES) {
     const pin = d.payments.devices?.[name];
