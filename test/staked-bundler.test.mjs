@@ -36,7 +36,7 @@ test("recommended preset composes v0.11 devices without phone-specific input", (
   assert.equal(config.routes[1].node.prefix, deployment.gateway);
   assert.equal(config["bundler-beneficiary"], beneficiary);
   assert.equal(config.on.start[0].device, deployment.payments.devices["lapee-p4-bootstrap@1.13"].spec);
-  assert.equal(config["ao-payment-ledger-path"], "/ledger~node-process@1.0");
+  assert.equal(config["ao-payment-ledger-path"], undefined, "the bootstrap installs /~node-process@1.0/ledger");
   assert.equal(config["arweave-byte-price"], undefined, "byte pricing defaults to dynamic");
   assert.equal(config["bundler-free-byte-limit"], undefined, "byte pricing defaults to no free bytes");
   assert.equal(config["simple-pay-price"], 0);

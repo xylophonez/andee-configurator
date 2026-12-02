@@ -65,7 +65,7 @@ test("the owner exemption uses the same normalized addresses as the node configu
   assert.deepEqual(buildConfig({ ...choices, agentOwner: ` ${owner} ` })["faff-allow-list"], [owner]);
   const beneficiary = "B".repeat(43);
   const config = buildConfig({ ...choices, agentOwner: ` ${owner} `, beneficiary: ` ${beneficiary} ` });
-  assert.deepEqual(config["faff-allow-list"], [config.operator, config["bundler-beneficiary"]]);
+  assert.deepEqual(config["faff-allow-list"], [config.admin, config["bundler-beneficiary"]]);
   assert.deepEqual(config["faff-allow-list"], [owner, beneficiary]);
 });
 
@@ -88,7 +88,8 @@ test("every agent dependency loads through normal pins and the owner stays consi
     assert.equal(config["trusted-devices"][name], deployment.agent.devices[name].implementation);
     assert.equal(config["name-resolvers"][0][name], deployment.agent.devices[name].spec);
   }
-  assert.equal(config.operator, owner);
+  assert.equal(config.operator, undefined, "the bootstrap sets operator to the node address");
+  assert.equal(config.admin, owner);
   assert.equal(config["ouroboros-operator-address"], owner);
   assert.equal(config["intelligence-pool-subscription-owner"], owner);
   assert.equal(config["ouroboros-execution-device"], "andock@1.0");

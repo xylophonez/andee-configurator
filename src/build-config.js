@@ -96,7 +96,7 @@ function composeConfig(choices) {
       ] },
       // The owner and beneficiary bundle for free; other signers keep byte pricing
       // (lapee-p4-bootstrap@1.13).
-      "faff-allow-list": [...new Set([full.operator, full["bundler-beneficiary"]])],
+      "faff-allow-list": [...new Set([full.admin, full["bundler-beneficiary"]])],
     }, choices.deployment));
   }
   if (choices.layers?.includes("staked-bundler") || choices.profile === "staked-bundler") {
@@ -149,8 +149,6 @@ function composeConfig(choices) {
 
     if (layer === "ouroboros") {
       config["lapee-allow-request-trusted-ca"] = true;
-      config["http-client-prefer-ipv4"] = true;
-      if (!activeLayers.has("bundler")) config["lapee-profile"] = "ouroboros-tunnel";
     }
 
     if (layer === "bundler") {
@@ -160,19 +158,13 @@ function composeConfig(choices) {
       Object.assign(trusted, BUNDLER_TRUSTED);
       nameResolverLists.push(BUNDLER_NAME_RESOLVERS);
       Object.assign(config, {
-        "lapee-profile": "aopayment-bundler-p4-paid-remote",
         "lapee-allow-request-trusted-ca": true,
-        "http-client-prefer-ipv4": true,
         "trusted-device-signers": BUNDLER_SIGNERS,
         "bundler-beneficiary": beneficiary,
         "bundler-max-bundle-dispatch-delay": 2000,
-        "lapee-bundler-completed-item-retention-ms": 900000,
         // P4 routes bundler uploads to live Arweave-byte quotes in AO base
         // units. Keep the legacy simple-pay default from the paid profile.
         "simple-pay-price": 0,
-        "ao-payment-ledger-path": "/ledger~node-process@1.0",
-        "arweave-mempool-copycat-on-bundle-complete": true,
-        "arweave-mempool-progress": true,
         "router-opts": {
           offered: [
             { template: "/.*~process@1.0/.*", price: 0 },
@@ -246,7 +238,10 @@ function withPackageIndex(config, deployment) {
 }
 
 function withAgent(config, choices) {
-  const agent = agentConfig(choices);
+  const { operator, ...agent } = agentConfig(choices);
+  // With a bundler, lapee-p4-bootstrap sets operator to the node's own address
+  // at start; the owner is named by admin and ouroboros-operator-address.
+  if (!config["bundler-beneficiary"]) agent.operator = operator;
   return {
     ...config,
     ...agent,
@@ -314,7 +309,6 @@ function buildStakedBundler(choices) {
     delete paid["trusted-devices"][name];
     delete paid["name-resolvers"][0][name];
   }
-  delete paid["lapee-bundler-completed-item-retention-ms"];
   if (!d.payments) throw new Error("Reviewed payment deployment is required.");
   if (d.payments) {
     if (!Number.isSafeInteger(d.payments.reservationAmount) || d.payments.reservationAmount <= 0) {

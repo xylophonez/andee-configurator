@@ -23,7 +23,8 @@ test("agent setups provision the paired wallet as node administrator", () => {
   for (const profile of ["full", "ouroboros", "ouroboros-bundler"]) {
     const config = buildConfig({ ...base, profile });
     assert.equal(config.admin, owner);
-    assert.equal(config.operator, owner);
+    // The P4 bootstrap sets operator to the node address wherever it runs.
+    assert.equal(config.operator, profile === "ouroboros" ? owner : undefined);
     assert.equal(config["ouroboros-operator-address"], owner);
     assert.deepEqual(strippedKeys(config), []);
   }
@@ -165,7 +166,7 @@ test("ouroboros loads its agent dependencies and uses the platform andock", () =
   assert.equal(config["trusted-devices"]["andock@1.0"], undefined);
   assert.equal(config["ouroboros-execution-device"], "andock@1.0");
   assert.equal(config["trusted-devices"]["intelligence-pool@1.0"], deployment.agent.devices["intelligence-pool@1.0"].implementation);
-  assert.equal(config["lapee-profile"], "ouroboros-tunnel");
+  assert.equal(config["lapee-profile"], undefined, "no runtime reads it");
   assert.equal(config.on.start[0].device, "tunnel@1.0");
 });
 
@@ -186,8 +187,10 @@ test("ouroboros and bundler combine without duplicating a resolver", () => {
   assert.equal(config["trusted-devices"]["andock@1.0"], undefined);
   assert.equal(config["ouroboros-execution-device"], "andock@1.0");
   assert.ok(config["trusted-devices"]["lapee-p4-bootstrap@1.0"]);
-  // The bundler owns lapee-profile when both are selected.
-  assert.equal(config["lapee-profile"], "aopayment-bundler-p4-paid-remote");
+  for (const key of ["lapee-profile", "http-client-prefer-ipv4", "arweave-mempool-progress",
+    "arweave-mempool-copycat-on-bundle-complete", "ao-payment-ledger-path"]) {
+    assert.equal(config[key], undefined, key);
+  }
 });
 
 test("capabilities are additive instead of exclusive", () => {
