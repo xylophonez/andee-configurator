@@ -98,7 +98,7 @@ test("bundler route rank stays separate from the live AO upload quote", () => {
   // the legacy simple-pay fallback into an apparent fixed upload charge.
   const config = buildConfig({ ...base, profile: "bundler", price: "1000000000" });
   assert.equal(config["simple-pay-price"], 0);
-  assert.deepEqual(config["router-opts"].offered.map((route) => route.price), [0, 0, 0]);
+  assert.equal(config["router-opts"], undefined, "HyperBEAM keeps its own router-opts; simple-pay-price 0 already prices the rest at 0");
   assert.equal(config["arweave-byte-price"], undefined, "byte pricing defaults to dynamic");
 });
 

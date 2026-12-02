@@ -134,7 +134,7 @@ export const CAPABILITIES = [
     id: "bundler",
     name: "Bundler",
     blurb: "Accept and settle items through ~bundler@1.0.",
-    adds: ["on.start: P4 bootstrap", "bundler-* and payment settings", "router-opts and device pins"],
+    adds: ["on.start: P4 bootstrap", "bundler-* and payment settings", "device pins"],
   },
   {
     id: "ouroboros",

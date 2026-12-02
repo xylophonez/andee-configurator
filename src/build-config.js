@@ -162,16 +162,11 @@ function composeConfig(choices) {
         "trusted-device-signers": BUNDLER_SIGNERS,
         "bundler-beneficiary": beneficiary,
         "bundler-max-bundle-dispatch-delay": 2000,
-        // P4 routes bundler uploads to live Arweave-byte quotes in AO base
-        // units. Keep the legacy simple-pay default from the paid profile.
+        // P4 prices bundler uploads with arweave-byte-pricing. Everything
+        // else falls to simple-pay@1.0, which charges simple-pay-price per
+        // message (default 1) and the inner request of an apply@1.0 the same
+        // way, so 0 keeps the rest free without listing routes in router-opts.
         "simple-pay-price": 0,
-        "router-opts": {
-          offered: [
-            { template: "/.*~process@1.0/.*", price: 0 },
-            { template: "/~bundler@1.0/tx", price: 0 },
-            { template: "/~bundler@1.0/item", price: 0 },
-          ],
-        },
       });
       // Only a non-default batch size is written; dev_bundler defaults to 1000.
       const maxItems = clampInt(choices.maxItems, 1, 10000, 1000);
@@ -432,7 +427,7 @@ function clampInt(value, min, max, fallback) {
 function sortKeys(obj) {
   // `on` and `trusted-devices` last: they are the bulky ones and reading the
   // scalar settings first makes a downloaded config far easier to eyeball.
-  const tail = ["name-resolvers", "trusted-devices", "router-opts", "on"];
+  const tail = ["name-resolvers", "trusted-devices", "on"];
   const keys = Object.keys(obj).sort((a, b) => {
     const ta = tail.indexOf(a);
     const tb = tail.indexOf(b);
