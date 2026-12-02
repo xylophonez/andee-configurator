@@ -205,7 +205,7 @@ function tunnelPins(impl) {
 }
 
 /** Index only the selected release blocks through the node's existing verified Arweave store. */
-function withPackageIndex(config, deployment) {
+export function withPackageIndex(config, deployment) {
   if (!deployment?.packageBlocks) return config;
   const pins = new Set([
     ...Object.values(config["trusted-devices"] || {}),
@@ -217,17 +217,26 @@ function withPackageIndex(config, deployment) {
   if (blocks.some((block) => !Number.isSafeInteger(block) || block < 0)) {
     throw new Error("Package confirmation blocks are invalid in this release.");
   }
-  if (!blocks.length) return config;
+  // Hooks are rebuilt from the current pins: earlier index hooks are dropped, so a
+  // block no longer pinned is never indexed again. copycat's mode defaults to shallow.
+  const start = (config.on?.start || []).filter((hook) => !isPackageIndexHook(hook));
+  if (!blocks.length) {
+    return start.length === (config.on?.start || []).length ? config : { ...config, on: { ...config.on, start } };
+  }
   const hooks = blocks.map((block) => ({
     device: "apply@1.0",
     path: "pair",
     base: "base:package-base",
     request: "base:package-request",
     "package-base": { device: "copycat@1.0" },
-    "package-request": { path: "arweave", mode: "shallow", from: block, to: block, reindex: false },
+    "package-request": { path: "arweave", from: block, to: block, reindex: false },
     hook: { result: "ignore" },
   }));
-  return { ...config, on: { ...config.on, start: [...hooks, ...(config.on?.start || [])] } };
+  return { ...config, on: { ...config.on, start: [...hooks, ...start] } };
+}
+
+function isPackageIndexHook(hook) {
+  return hook?.device === "apply@1.0" && hook["package-base"]?.device === "copycat@1.0";
 }
 
 function withAgent(config, choices) {

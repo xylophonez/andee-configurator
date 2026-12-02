@@ -17,7 +17,8 @@ test("Full's complete current release is covered by four bounded native index ho
   for (const hook of hooks) {
     assert.deepEqual(hook["package-base"], { device: "copycat@1.0" });
     const block = hook["package-request"].from;
-    assert.deepEqual(hook["package-request"], { path: "arweave", mode: "shallow", from: block, to: block, reindex: false });
+    // copycat's mode defaults to shallow; reindex defaults to true, so it stays.
+    assert.deepEqual(hook["package-request"], { path: "arweave", from: block, to: block, reindex: false });
     assert.deepEqual(hook.hook, { result: "ignore" });
     assert.equal(hook.base, "base:package-base");
     assert.equal(hook.request, "base:package-request");
@@ -66,4 +67,16 @@ test("the release tunnel package indexes its block ahead of the connect hook", a
   const starts = config.on.start;
   assert.ok(starts.indexOf(hooks[0]) < starts.findIndex((h) => h.device === "tunnel@1.0"));
   assert.deepEqual(indexHooks(build(["tunnel"], deployment, { tunnelPeer: "https://iloveao.online", tunnelImpl: "" })), []);
+});
+
+test("index hooks are rebuilt from the current pins, so a stale block is never indexed again", async () => {
+  const { withPackageIndex } = await import("../src/build-config.js");
+  const config = build(["full"]);
+  const stale = { device: "apply@1.0", path: "pair", base: "base:package-base", request: "base:package-request",
+    "package-base": { device: "copycat@1.0" },
+    "package-request": { path: "arweave", mode: "shallow", from: 2053601, to: 2053601, reindex: false }, hook: { result: "ignore" } };
+  const withStale = { ...config, on: { ...config.on, start: [stale, ...config.on.start] } };
+  assert.deepEqual(withPackageIndex(withStale, deployment), config);
+  const unpinned = { ...withStale, "trusted-devices": {}, "name-resolvers": undefined };
+  assert.deepEqual(indexHooks(withPackageIndex(unpinned, deployment)), []);
 });
