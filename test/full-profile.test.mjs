@@ -196,3 +196,12 @@ test("Full sets no signer list: every package it loads is pinned or ships with t
   assert.throws(() => buildConfig({ ...choices, deployment: { ...deployment, payments: { ...deployment.payments, signers: [] } } }), /signers/);
   assert.equal(buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner })["trusted-device-signers"], undefined);
 });
+
+test("every built config gives push receipts a sized store outside the runtime, which import keeps", async () => {
+  const { ATTESTED_STORE } = await import("../src/build-config.js");
+  const config = buildConfig(choices);
+  assert.deepEqual(config["attested-store"], ATTESTED_STORE);
+  assert.equal(config["attested-store"].name, "../attested-store");
+  assert.ok(config["attested-store"].capacity <= 1024 ** 3);
+  assert.ok(!strippedKeys(config).includes("attested-store"));
+});

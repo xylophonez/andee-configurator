@@ -75,8 +75,22 @@ export function capabilityById(id) {
  * @param {number} [choices.maxItems]
  * @param {boolean} [choices.disableHyperbuddy]
  */
+/**
+ * Where push@1.0 keeps its delivery receipts. AndEE's base config sizes every
+ * other LMDB store; without this HyperBEAM opens a 2 TiB map, which a phone's
+ * address space can't hold, so no receipt is saved and agents re-send every
+ * reply on each tick. Outside andee-runtime, so receipts survive APK updates
+ * (as ../node-store and ../private-store do in andee.json).
+ */
+export const ATTESTED_STORE = {
+  "store-module": "hb_store_lmdb",
+  name: "../attested-store",
+  capacity: 1073741824,
+  "ao-types": 'atom=("store-module")',
+};
+
 export function buildConfig(choices) {
-  const config = composeConfig(choices);
+  const config = sortKeys({ ...composeConfig(choices), "attested-store": structuredClone(ATTESTED_STORE) });
   if (!choices.reviewedTunnelPeer) return config;
   const connection = config.on?.start?.find((hook) => hook.device === "tunnel@1.0" && hook.path === "connect");
   // The worker compares tunnel-paid-peers with its connect peer exactly, so write the hook's own string.
