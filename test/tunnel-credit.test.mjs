@@ -86,3 +86,13 @@ test("reads a live P4 tariff: linked hooks, hashpaths, signer exemptions and a P
   // A route this browser cannot compile still needs a review at the broker.
   assert.equal((await quote({...live, "p4-non-chargable-routes/2": {template: "(?<!"}})).kind, "unknown");
 });
+
+test("reads a tariff charged through ao-payment@1.13 and refuses ledgers before 1.12", async () => {
+  const withLedger = (ledger) => {
+    const hook = {...p4, "ledger-device": ledger};
+    return {...base, "on/request/1": hook, "on/response": hook};
+  };
+  assert.equal((await quote(withLedger("ao-payment@1.13"))).kind, "paid");
+  assert.equal((await quote(withLedger("ao-payment@1.11"))).kind, "unknown");
+  assert.equal((await quote(withLedger("other-ledger@1.13"))).kind, "unknown");
+});

@@ -474,7 +474,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     if (!charged.some(Boolean)) return { kind: "free", peer: base };
     const [before, after] = [req.filter(p4), res.filter(p4)];
     if (before.length !== 1 || after.length !== 1 ||
-        ![before[0], after[0]].every((h) => h["pricing-device"] === "metering@1.0" && h["ledger-device"] === "ao-payment@1.12" && !h.when)) throw Error();
+        ![before[0], after[0]].every((h) => h["pricing-device"] === "metering@1.0" && paidLedger(h["ledger-device"]) && !h.when)) throw Error();
     const [deposit, token, rates] = await Promise.all([
       info("ao-payment-deposit-address"), info("ao-payment-token"), info("metering-rates"),
     ]);
@@ -490,6 +490,13 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     clearTimeout(timer);
     signal?.removeEventListener("abort", cancel);
   }
+}
+
+// The ledger that charges a tunnel leg: ao-payment@1.12, or a later 1.x
+// release such as 1.13, which settles the same charges in batches.
+function paidLedger(device) {
+  const m = /^ao-payment@1\.(\d+)$/.exec(device ?? "");
+  return Boolean(m) && Number(m[1]) >= 12;
 }
 
 function ao(units) {
