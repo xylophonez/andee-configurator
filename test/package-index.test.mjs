@@ -10,7 +10,7 @@ const indexHooks = (config) => config.on?.start?.filter((hook) => hook.device ==
 test("Full's complete current release is covered by five bounded native index hooks", () => {
   const config = build(["full"]);
   const pins = new Set([...Object.values(config["name-resolvers"][0]), ...Object.values(config["trusted-devices"])]);
-  assert.equal(pins.size, 24);
+  assert.equal(pins.size, 14);
   for (const pin of pins) assert.ok(Number.isSafeInteger(deployment.packageBlocks[pin]), `Missing confirmed block for ${pin}`);
   const hooks = indexHooks(config);
   assert.deepEqual(hooks.map((hook) => hook["package-request"].from), [2053820, 2031562, 2030648, 2025980, 1940677]);

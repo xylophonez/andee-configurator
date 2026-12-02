@@ -48,7 +48,7 @@ test("tunneled Full preserves request protection and lets the bare root reach Hy
     { device: "manifest@1.0" },
     { device: "blacklist@1.0" },
   ]);
-  assert.ok(config["name-resolvers"][0]["intelligence-pool@1.0"], "direct package resolution remains configured");
+  assert.ok(config["trusted-devices"]["intelligence-pool@1.0"], "the package is pinned by name");
   assert.equal(config["default-index"], undefined, "retain the runtime's enabled Hyperbuddy index");
   assert.equal(buildConfig({ profile: "plain" }).on, undefined);
   assert.equal(buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner }).on.request, undefined);
@@ -69,25 +69,40 @@ test("the owner exemption uses the same normalized addresses as the node configu
   assert.deepEqual(config["faff-allow-list"], [owner, beneficiary]);
 });
 
-test("Full resolves the released pricing devices by version and canonical aliases", () => {
+test("Full pins the released payment devices by name, plus the references os-ui checks", () => {
   const config = buildConfig(choices);
-  for (const [name, alias] of [["lapee-p4-bootstrap@1.13", "lapee-p4-bootstrap@1.0"],
-    ["pricing-router@1.1", "pricing-router@1.0"]]) {
-    const pin = deployment.payments.devices[name];
-    assert.equal(config["name-resolvers"][0][name], pin.spec);
-    assert.equal(config["name-resolvers"][0][alias], pin.spec);
-    for (const reference of [name, alias, pin.spec]) {
-      assert.equal(config["trusted-devices"][reference], pin.implementation);
-    }
+  for (const [name, pin] of Object.entries(deployment.payments.devices)) {
+    assert.equal(config["trusted-devices"][name], pin.implementation, name);
   }
+  for (const alias of ["lapee-p4-bootstrap@1.0", "pricing-router@1.0"]) {
+    assert.equal(config["trusted-devices"][alias], undefined, alias);
+  }
+  // The wallet's payment client calls /~ao-payment@1.0/ingest and /~arweave-byte-pricing@1.0/quote.
+  assert.equal(config["trusted-devices"]["ao-payment@1.0"], deployment.payments.devices["ao-payment@1.11"].implementation);
+  assert.equal(config["trusted-devices"]["arweave-byte-pricing@1.0"], deployment.payments.devices["arweave-byte-pricing@1.11"].implementation);
+  assert.deepEqual(config.on.start.find((hook) => hook.device?.startsWith("lapee-p4-bootstrap")),
+    { device: "lapee-p4-bootstrap@1.13" });
+  // hyperbeamBundlerAdapter.ts: ownerFreeSession and canReplayDepositImport read exactly these.
+  const router = deployment.payments.devices["pricing-router@1.1"];
+  const ledger = deployment.payments.devices["ao-payment@1.11"];
+  assert.deepEqual(config["name-resolvers"][0], { "ao-payment@1.0": ledger.spec, "pricing-router@1.1": router.spec });
+  assert.equal(config["trusted-devices"][router.spec], router.implementation);
+  assert.equal(config["trusted-devices"][ledger.spec], ledger.implementation);
+  assert.deepEqual(config["name-resolvers"].slice(1), [
+    { device: "arweave@2.9" }, { device: "b32-name@1.0" },
+    "G_gb7SAgogHMtmqycwaHaC6uC-CZ3akACdFv5PUaEE8~json@1.0/deserialize&target=data",
+  ], "a written list replaces HyperBEAM's own resolvers, so it restates them");
 });
 
 test("every agent dependency loads through normal pins and the owner stays consistent", () => {
   const config = buildConfig(choices);
   for (const name of AGENT_DEVICES) {
     assert.equal(config["trusted-devices"][name], deployment.agent.devices[name].implementation);
-    assert.equal(config["name-resolvers"][0][name], deployment.agent.devices[name].spec);
   }
+  const router = deployment.payments.devices["pricing-router@1.1"];
+  const ledger = deployment.payments.devices["ao-payment@1.11"];
+  assert.deepEqual(Object.keys(config["trusted-devices"]).filter((key) => !key.includes("@")).sort(),
+    [router.spec, ledger.spec].sort(), "only the two references os-ui checks are pinned by specification");
   assert.equal(config.operator, undefined, "the bootstrap sets operator to the node address");
   assert.equal(config.admin, owner);
   assert.equal(config["ouroboros-operator-address"], owner);
@@ -164,11 +179,11 @@ test("choosing a known provider only changes Full's tunnel peer", () => {
   assert.equal(selected["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
 });
 
-test("Full pins the release tunnel package by name and specification", () => {
+test("Full pins the release tunnel package by name", () => {
   const config = buildConfig({ ...choices, tunnelPeer: TUNNEL_PEER, tunnelImpl: TUNNEL_IMPL });
-  assert.equal(config["name-resolvers"][0]["tunnel@1.0"], TUNNEL_SPEC);
+  assert.equal(config["name-resolvers"][0]["tunnel@1.0"], undefined);
   assert.equal(config["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
-  assert.equal(config["trusted-devices"][TUNNEL_SPEC], TUNNEL_IMPL);
+  assert.equal(config["trusted-devices"][TUNNEL_SPEC], undefined);
   const custom = buildConfig({ ...choices, tunnelPeer: TUNNEL_PEER, tunnelImpl: "T".repeat(43) });
   assert.equal(custom["name-resolvers"][0]["tunnel@1.0"], undefined);
   assert.equal(custom["trusted-devices"][TUNNEL_SPEC], undefined);

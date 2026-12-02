@@ -11,7 +11,9 @@ export function agentConfig(choices) {
   if (!deployment?.agent || deployment.mode === "unavailable") {
     throw new Error("The agent package release is not available yet.");
   }
-  const names = {};
+  // Pinned by name: Ouroboros loads its devices by name (it clears
+  // name-resolvers in its own requests), and HyperBEAM looks trusted-devices up
+  // by the reference it is given.
   const trusted = {};
   for (const name of AGENT_DEVICES) {
     const pin = deployment.agent.devices?.[name];
@@ -19,9 +21,7 @@ export function agentConfig(choices) {
         !/^[A-Za-z0-9_-]{43}$/.test(pin?.implementation || "")) {
       throw new Error(`The ${name} package is missing from this release.`);
     }
-    names[name] = pin.spec;
     trusted[name] = pin.implementation;
-    trusted[pin.spec] = pin.implementation;
   }
   const provider = providerConfig(choices.inference);
   return {
@@ -30,7 +30,6 @@ export function agentConfig(choices) {
     "ouroboros-operator-address": owner,
     "ouroboros-execution-device": "andock@1.0",
     "trusted-devices": trusted,
-    "name-resolvers": [names],
     "intelligence-pool-directory": "../intelligence-pool",
     "intelligence-pool-compute-mode": "shared",
     "intelligence-pool-provider": "openai-subscription",

@@ -61,9 +61,9 @@ test("tunnel profile pins the release tunnel package and adds a connect hook", (
   assert.equal(hook.path, "connect");
   assert.equal(hook.peer, TUNNEL_PEER);
   assert.equal(hook.workers, 8);
-  assert.equal(config["name-resolvers"][0]["tunnel@1.0"], TUNNEL_SPEC);
+  assert.equal(config["name-resolvers"], undefined, "pinned by name; HyperBEAM's resolvers stay");
   assert.equal(config["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
-  assert.equal(config["trusted-devices"][TUNNEL_SPEC], TUNNEL_IMPL);
+  assert.equal(config["trusted-devices"][TUNNEL_SPEC], undefined);
 });
 
 test("an empty tunnel implementation keeps the platform preload's own", () => {
@@ -162,7 +162,9 @@ test("the reserved key list matches the node's own", () => {
 
 test("ouroboros loads its agent dependencies and uses the platform andock", () => {
   const config = buildConfig({ ...base, profile: "ouroboros" });
-  assert.equal(config["name-resolvers"][0]["ouroboros@1.0"], deployment.agent.devices["ouroboros@1.0"].spec);
+  assert.equal(config["name-resolvers"], undefined, "agent devices are pinned by name");
+  assert.equal(config["trusted-devices"]["ouroboros@1.0"], deployment.agent.devices["ouroboros@1.0"].implementation);
+  assert.equal(config["trusted-devices"][deployment.agent.devices["ouroboros@1.0"].spec], undefined);
   assert.equal(config["trusted-devices"]["andock@1.0"], undefined);
   assert.equal(config["ouroboros-execution-device"], "andock@1.0");
   assert.equal(config["trusted-devices"]["intelligence-pool@1.0"], deployment.agent.devices["intelligence-pool@1.0"].implementation);
@@ -180,7 +182,7 @@ test("ouroboros and bundler combine without duplicating a resolver", () => {
   const config = buildConfig({ ...base, profile: "ouroboros-bundler" });
   const resolvers = config["name-resolvers"];
   const pins = resolvers[0];
-  assert.equal(pins["ouroboros@1.0"], deployment.agent.devices["ouroboros@1.0"].spec);
+  assert.equal(pins["ouroboros@1.0"], undefined, "agent devices are pinned by name");
   assert.equal(pins["pricing-router@1.0"], "UH8LNK2WMtgVBhQ6YCkk5dPyKbp3hHsb9pWCznVfYNA");
   const devices = resolvers.filter((r) => r && r.device).map((r) => r.device);
   assert.deepEqual(devices, [...new Set(devices)], "a device resolver was emitted twice");

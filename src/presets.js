@@ -53,6 +53,20 @@ export const ZONES = [];
 
 export const TUNNEL_TRUSTED = {};
 
+// HyperBEAM's own name resolvers (hb_opts.erl DEFAULT_NAME_RESOLVERS). A config
+// that writes name-resolvers replaces the list, so it restates these.
+export const DEFAULT_NAME_RESOLVERS = [
+  { device: "arweave@2.9" },
+  { device: "b32-name@1.0" },
+  "G_gb7SAgogHMtmqycwaHaC6uC-CZ3akACdFv5PUaEE8~json@1.0/deserialize&target=data",
+];
+
+// The reviewed payment release (deployment.json payments.devices), pinned by name.
+export const PAYMENT_DEVICES = [
+  "ao-payment@1.11", "arweave-byte-pricing@1.11", "lapee-p4-bootstrap@1.13",
+  "pricing-router@1.1", "simple-oracle@1.0",
+];
+
 // Remote payment and pricing devices composed with the native v0.11 bundler.
 // The lapee-p4-bootstrap start hook creates its ledger and P4 processors.
 export const BUNDLER_NAME_RESOLVERS = [
@@ -65,9 +79,7 @@ export const BUNDLER_NAME_RESOLVERS = [
     "pricing-router@1.0": "UH8LNK2WMtgVBhQ6YCkk5dPyKbp3hHsb9pWCznVfYNA",
     "simple-oracle@1.0": "SGIOFvYoRKYIj3bC9_3Ggv2n0lNCOoSRrWJyHUrKeKg",
   },
-  { device: "arweave@2.9" },
-  { device: "b32-name@1.0" },
-  "G_gb7SAgogHMtmqycwaHaC6uC-CZ3akACdFv5PUaEE8~json@1.0/deserialize&target=data",
+  ...DEFAULT_NAME_RESOLVERS,
 ];
 
 export const BUNDLER_TRUSTED = {

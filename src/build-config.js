@@ -7,10 +7,10 @@ import {
   BUNDLER_SIGNERS,
   BUNDLER_TRUSTED,
   CAPABILITIES,
+  DEFAULT_NAME_RESOLVERS,
   P4_BOOTSTRAP_DEVICE,
+  PAYMENT_DEVICES,
   PROFILES,
-  TUNNEL_IMPL,
-  TUNNEL_SPEC,
   TUNNEL_TRUSTED,
 } from "./presets.js";
 import { agentConfig } from "./agent-config.js";
@@ -196,14 +196,12 @@ function composeConfig(choices) {
 }
 
 /**
- * tunnel@1.0 pins. The release package is pinned by name and specification, as every package device is,
- * so withPackageIndex indexes its block; another implementation from the advanced field by name only.
+ * tunnel@1.0 pin, by name. withPackageIndex finds the release package's block from the
+ * implementation ID; an implementation from the advanced field is pinned the same way.
  */
 function tunnelPins(impl) {
   const pin = String(impl ?? "").trim();
-  if (!pin) return { names: {}, trusted: {} };
-  if (pin !== TUNNEL_IMPL) return { names: {}, trusted: { "tunnel@1.0": pin } };
-  return { names: { "tunnel@1.0": TUNNEL_SPEC }, trusted: { "tunnel@1.0": pin, [TUNNEL_SPEC]: pin } };
+  return { names: {}, trusted: pin ? { "tunnel@1.0": pin } : {} };
 }
 
 /** Index only the selected release blocks through the node's existing verified Arweave store. */
@@ -241,7 +239,6 @@ function withAgent(config, choices) {
     ...config,
     ...agent,
     "trusted-devices": { ...config["trusted-devices"], ...agent["trusted-devices"] },
-    "name-resolvers": mergeNameResolvers([config["name-resolvers"] || [], agent["name-resolvers"]]),
   };
 }
 
@@ -297,40 +294,45 @@ function buildStakedBundler(choices) {
     beneficiary: id((choices.beneficiary || "").trim(), "Bundler beneficiary"),
     maxItems: choices.maxItems,
   });
-  // The staked profile composes payments without the legacy GC dependency.
-  for (const name of Object.keys(paid["name-resolvers"][0])) {
-    if (!name.startsWith("lapee-bundler-gc@")) continue;
-    delete paid["trusted-devices"][paid["name-resolvers"][0][name]];
-    delete paid["trusted-devices"][name];
-    delete paid["name-resolvers"][0][name];
-  }
   if (!d.payments) throw new Error("Reviewed payment deployment is required.");
-  if (d.payments) {
-    if (!Number.isSafeInteger(d.payments.reservationAmount) || d.payments.reservationAmount <= 0) {
-      throw new Error("Payment reservation amount must be a positive integer in atomic AO units.");
-    }
-    paid["ao-payment-reservation-amount"] = d.payments.reservationAmount;
-    if (!Array.isArray(d.payments.signers) || d.payments.signers.length === 0) {
-      throw new Error("Payment package signers must be configured.");
-    }
-    paid["trusted-device-signers"] = d.payments.signers.map((signer) => id(signer, "Payment package signer"));
-    for (const name of ["ao-payment@1.11", "arweave-byte-pricing@1.11",
-      "lapee-p4-bootstrap@1.13",
-      "pricing-router@1.1", "simple-oracle@1.0"]) {
-      const pin = d.payments.devices?.[name];
-      const spec = id(pin?.spec, `${name} specification`);
-      const impl = id(pin?.implementation, `${name} implementation`);
-      const alias = ({ "ao-payment@1.11": "ao-payment@1.0",
-        "arweave-byte-pricing@1.11": "arweave-byte-pricing@1.0",
-        "lapee-p4-bootstrap@1.13": "lapee-p4-bootstrap@1.0",
-        "pricing-router@1.1": "pricing-router@1.0" })[name] ?? name;
-      delete paid["trusted-devices"][paid["name-resolvers"][0][alias]];
-      paid["name-resolvers"][0][alias] = spec;
-      paid["name-resolvers"][0][name] = spec;
-      Object.assign(paid["trusted-devices"], { [alias]: impl, [name]: impl, [spec]: impl });
-    }
-    paid.on.start[0].device = paid["name-resolvers"][0]["lapee-p4-bootstrap@1.0"];
+  if (!Number.isSafeInteger(d.payments.reservationAmount) || d.payments.reservationAmount <= 0) {
+    throw new Error("Payment reservation amount must be a positive integer in atomic AO units.");
   }
+  paid["ao-payment-reservation-amount"] = d.payments.reservationAmount;
+  if (!Array.isArray(d.payments.signers) || d.payments.signers.length === 0) {
+    throw new Error("Payment package signers must be configured.");
+  }
+  paid["trusted-device-signers"] = d.payments.signers.map((signer) => id(signer, "Payment package signer"));
+  // The reviewed release replaces the bundler layer's June pins. Each package is
+  // pinned by name: HyperBEAM loads trusted-devices by the reference it is given,
+  // and lapee-p4-bootstrap@1.13 and arweave-byte-pricing@1.11 use the plain name
+  // when name-resolvers has no entry for it.
+  const trusted = { "bundler-settlement@1.0": paid["trusted-devices"]["bundler-settlement@1.0"] };
+  const released = {};
+  for (const name of PAYMENT_DEVICES) {
+    const pin = d.payments.devices?.[name];
+    released[name] = { spec: id(pin?.spec, `${name} specification`), impl: id(pin?.implementation, `${name} implementation`) };
+    trusted[name] = released[name].impl;
+  }
+  // The wallet's payment client (@permaweb/hyperbalance, conventions.js) calls the
+  // node at /~ao-payment@1.0/ingest and /~arweave-byte-pricing@1.0/quote and
+  // /preflight, so those two names stay pinned to the released implementations.
+  trusted["ao-payment@1.0"] = released["ao-payment@1.11"].impl;
+  trusted["arweave-byte-pricing@1.0"] = released["arweave-byte-pricing@1.11"].impl;
+  // os-ui proves the node runs the reviewed payment release by reading these:
+  // name-resolvers/1/pricing-router@1.1 must equal the P4 pricing device, and
+  // name-resolvers/1/ao-payment@1.0 with trusted-devices/<its spec> must match
+  // the release (hyperbeamBundlerAdapter.ts ownerFreeSession,
+  // canReplayDepositImport). Keep exactly those until the wallet reads names.
+  const router = released["pricing-router@1.1"];
+  const ledger = released["ao-payment@1.11"];
+  Object.assign(trusted, { [router.spec]: router.impl, [ledger.spec]: ledger.impl });
+  paid["trusted-devices"] = trusted;
+  paid["name-resolvers"] = [
+    { "ao-payment@1.0": ledger.spec, "pricing-router@1.1": router.spec },
+    ...DEFAULT_NAME_RESOLVERS,
+  ];
+  paid.on.start[0] = { device: "lapee-p4-bootstrap@1.13" };
   delete paid.on.request;
   // The bootstrap owns the ledger, request/response processors and payout.
   // Inherit HyperBEAM's request hooks; do not copy or replace them here.
@@ -346,7 +348,6 @@ function buildStakedBundler(choices) {
   };
   const pins = tunnelPins(choices.tunnelImpl);
   Object.assign(config["trusted-devices"], pins.trusted);
-  Object.assign(config["name-resolvers"][0], pins.names);
   // Fixture routing is explicit. Public compositions inherit RC4's routes.
   if (d.mode === "lab") {
     const opts = { "http-client": "httpc", protocol: "http2", "ao-types": 'atom=("http-client" "protocol")' };
