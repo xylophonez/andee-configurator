@@ -495,7 +495,7 @@ function renderTunnelNote() {
   const paid = tunnelHealth.get(origin) === "works" && currentQuote(origin)?.kind === "paid";
   note.textContent = broken
     ? state.scanning
-      ? "This tunnel isn’t working. Looking for one that does…"
+      ? "This tunnel isn’t working. Scanning the network for other options…"
       : state.scanFailed
         ? "This tunnel isn’t working and the search didn’t finish. Search again or enter a provider URL."
         : "This tunnel isn’t working. Choose another."
