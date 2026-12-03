@@ -12,3 +12,15 @@ test("applying with a price on screen is the consent: no checkbox, no review err
   assert.match(app, /class Waiting extends Error/);
   assert.match(app, /new Waiting\("Checking your tunnel…"\)/);
 });
+
+test("the address the wallet hands over fills the owner, so the page doesn't ask", async () => {
+  const { walletOwnerFromHash } = await import("../src/agent-config.js");
+  const owner = "fBunwIGyYqGJHqv9McdwM6t_BKDw-NbSnbW-SpDXcRw";
+  assert.equal(walletOwnerFromHash(`#owner=${owner}`), owner);
+  assert.equal(walletOwnerFromHash(`#tab=1&owner=${owner}`), owner);
+  for (const hash of ["", "#", "#owner=", `#owner=${owner.slice(1)}`, `#owner=${"A".repeat(43)}`, "#owner=<script>", undefined]) {
+    assert.equal(walletOwnerFromHash(hash), "", String(hash));
+  }
+  assert.match(app, /showWalletOwner\(walletOwnerFromHash\(location\.hash\)\)/);
+  assert.match(page, /id="agent-owner-known" hidden/);
+});

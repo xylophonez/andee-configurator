@@ -9,6 +9,7 @@ import { initTheme } from "./theme.js";
 import { discoverTunnels, checkTunnelHealth, asTunnelEntry, readTunnelPricing, tunnelPrice, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
 import "./andee-phone.js";
 import { publicConfigPreview } from "./provider-config.js";
+import { walletOwnerFromHash } from "./agent-config.js";
 
 const el = (id) => document.getElementById(id);
 const inAndee = () => window.AndeeBridge?.isAndee?.() === true;
@@ -389,6 +390,7 @@ function boot() {
   el("tunnel-workers").value = "8";
   el("tunnel-impl").value = TUNNEL_IMPL;
   el("max-items").value = "1000";
+  showWalletOwner(walletOwnerFromHash(location.hash));
   selectTunnel(TUNNELS[0]?.id ?? "custom");
   renderZoneOptions();
   bindEvents();
@@ -611,6 +613,18 @@ function syncNumberStepper(input) {
 
 let typedPeerTimer;
 
+/** The wallet that opened this page handed over its address: show it, short,
+ *  instead of a box to paste it into. Change reopens the box. */
+function showWalletOwner(owner) {
+  el("agent-owner-known").hidden = !owner;
+  el("agent-owner-field").hidden = Boolean(owner);
+  el("agent-owner-help").hidden = Boolean(owner);
+  if (!owner) return;
+  el("agent-owner").value = owner;
+  el("agent-owner-short").textContent = `${owner.slice(0, 5)}…${owner.slice(-5)}`;
+  el("agent-owner-short").title = owner;
+}
+
 function bindEvents() {
   for (const button of document.querySelectorAll("[data-zone-mode]")) {
     button.addEventListener("click", () => {
@@ -708,6 +722,11 @@ function bindEvents() {
   for (const input of document.querySelectorAll(".number-stepper input")) {
     syncNumberStepper(input);
   }
+  el("agent-owner-change").addEventListener("click", () => {
+    showWalletOwner("");
+    el("agent-owner").focus();
+    el("agent-owner").select();
+  });
   el("download").addEventListener("click", download);
   el("copy-inline").addEventListener("click", (event) => {
     event.preventDefault();

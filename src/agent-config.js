@@ -2,9 +2,20 @@ import { AGENT_DEVICES } from "./presets.js";
 import { APUS_PROVIDER, providerConfig } from "./provider-config.js";
 
 /** Compose the existing personal-agent and Pool contracts; no login credentials at boot. */
+const isOwnerAddress = (value) =>
+  /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value) && value !== "A".repeat(43);
+
+/** The owner a wallet handed over when it opened this page: `#owner=<address>`.
+ *  The wallet knows its own address, so the page need not ask for it. A
+ *  fragment never reaches the server. Anything else hands over nothing. */
+export function walletOwnerFromHash(hash) {
+  const owner = new URLSearchParams(String(hash ?? "").replace(/^#/, "")).get("owner")?.trim() ?? "";
+  return isOwnerAddress(owner) ? owner : "";
+}
+
 export function agentConfig(choices) {
   const owner = String(choices.agentOwner || "").trim();
-  if (!/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(owner) || owner === "A".repeat(43)) {
+  if (!isOwnerAddress(owner)) {
     throw new Error("Enter your extension's Arweave wallet address to connect your agent.");
   }
   const deployment = choices.deployment;

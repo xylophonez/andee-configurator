@@ -74,7 +74,14 @@
             <p id="agent-description">Your agent, AI connections, messaging and your node's execution tools are configured together.</p>
           </div></div>
           <div class="field-list">
-            <label class="stacked-field">Extension wallet address
+            <div class="stacked-field" id="agent-owner-known" hidden>
+              <span>Owner account</span>
+              <span class="owner-known">
+                <code id="agent-owner-short"></code>
+                <button type="button" class="text-button" id="agent-owner-change">Change</button>
+              </span>
+            </div>
+            <label class="stacked-field" id="agent-owner-field">Extension wallet address
               <input id="agent-owner" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your public Arweave wallet address" aria-describedby="agent-owner-help" required />
             </label>
             <p id="agent-owner-help" class="inline-note">Unlock the extension and copy your wallet address at the top. Use that same wallet for ChatGPT sign-in. No API key or callback URL is needed here.</p>
