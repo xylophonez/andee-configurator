@@ -6,17 +6,17 @@ import {
   ZONES,
 } from "./presets.js";
 import { initTheme } from "./theme.js";
-import { discoverTunnels, probeTunnel, asTunnelEntry, readTunnelPricing, describeTunnelPricing, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
+import { discoverTunnels, checkTunnelHealth, asTunnelEntry, readTunnelPricing, tunnelPrice, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
 import "./andee-phone.js";
 import { publicConfigPreview } from "./provider-config.js";
 
 const el = (id) => document.getElementById(id);
 const inAndee = () => window.AndeeBridge?.isAndee?.() === true;
 
-// What each router said about itself when it was last probed, keyed by peer.
-// Built-in entries carry no description of their own, so this is where their
-// pin and node count come from too -- a bootstrap router is not a router we
-// know more about, only one we can reach before discovery has run.
+// What discovery found out about each router, keyed by peer: its live pin and
+// any check that failed. Built-in entries carry no description of their own --
+// a bootstrap router is not a router we know more about, only one we can reach
+// before discovery has run.
 const liveTunnels = new Map();
 
 // Routers found on the network, kept beside the built-in list rather than
@@ -27,10 +27,7 @@ const allTunnels = () => {
   const builtins = TUNNELS.map((tunnel) => {
     const live = liveTunnels.get(tunnel.peer.replace(/\/+$/, ""));
     // A live pin supersedes the bootstrap value; routers repin without notice.
-    return live ? {
-      ...tunnel, impl: live.impl ?? tunnel.impl, note: live.note,
-      registrations: live.registrations,
-    } : tunnel;
+    return live ? { ...tunnel, impl: live.impl ?? tunnel.impl, note: live.note } : tunnel;
   });
   return [...builtins, ...discoveredTunnels];
 };
@@ -46,7 +43,16 @@ const state = {
   zoneMode: "join",
   advanced: false,
   tunnelEdited: false,
+  tunnelId: "custom",
+  scanning: false,
+  scanned: false,
 };
+
+// Each listed broker's health (checkTunnelHealth) and published rates, keyed by
+// origin and read once per broker. A broker still being read is absent.
+const tunnelHealth = new Map();
+const tunnelQuotes = new Map();
+const tunnelReads = new Set();
 
 const CAPABILITY_ICONS = {
   tunnel: '<svg viewBox="0 0 24 24" fill="none"><path d="M4 19v-7a8 8 0 0 1 16 0v7M8 19v-7a4 4 0 0 1 8 0v7M3 19h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -382,141 +388,174 @@ function boot() {
   el("tunnel-workers").value = "8";
   el("tunnel-impl").value = TUNNEL_IMPL;
   el("max-items").value = "1000";
-  renderTunnelOptions("custom");
+  selectTunnel(TUNNELS[0]?.id ?? "custom");
   renderZoneOptions();
   bindEvents();
   applyLayers();
   loadDeployment();
-  refreshSelectedTunnel();
 }
 
-function renderTunnelOptions(selectedId = el("tunnel-select").value || TUNNELS[0]?.id || "custom") {
-  const select = el("tunnel-select");
-  select.replaceChildren();
-  for (const tunnel of allTunnels()) {
-    const option = document.createElement("option");
-    option.value = tunnel.id;
-    option.textContent = tunnel.name;
-    select.append(option);
+const workerCount = () => Math.max(1, Math.min(32, parseInt(el("tunnel-workers").value, 10) || 8));
+
+/** One status pill per provider, as the wallet's node setup shows it: Checking,
+ *  Not working, or its price once it works; then any discovery check that failed. */
+function tunnelPills(peer, note) {
+  const origin = tunnelOrigin(peer);
+  const pills = [];
+  if (origin) {
+    const health = tunnelHealth.get(origin);
+    const price = tunnelPrice(currentQuote(origin), workerCount());
+    if (health === "broken") pills.push(pill("Not working", "caution"));
+    else if (!health || !price) pills.push(pill("Checking", "neutral"));
+    else pills.push(pill(price.label, price.kind === "free" ? "positive" : price.kind === "paid" ? "active" : "caution", price.detail));
   }
-  const custom = document.createElement("option");
-  custom.value = "custom";
-  custom.textContent = "Other…";
-  select.append(custom);
-  selectTunnel(findTunnel(selectedId) ? selectedId : "custom");
-  setupCustomSelect({
-    rootId: "tunnel-picker",
-    selectId: "tunnel-select",
-    triggerId: "tunnel-trigger",
-    menuId: "tunnel-menu",
-    optionsId: "tunnel-options",
-    // Only the manual option gets fixed prose. A router describes itself once
-    // it has been probed, and says nothing until then rather than inheriting a
-    // sentence that was written about a different router.
-    describe: (id) => {
-      if (id === "custom") return "Enter another tunnel manually.";
-      const tunnel = findTunnel(id);
-      if (!Number.isFinite(tunnel?.registrations)) return tunnel?.note ?? "";
-      const connections = `${tunnel.registrations} connection${tunnel.registrations === 1 ? "" : "s"}`;
-      return [connections, tunnel.note]
-        .filter(Boolean).join(" · ");
-    },
-    onSync: (option) => { el("tunnel-selected-label").textContent = option?.textContent ?? "Other…"; },
-  });
+  for (const check of (note ?? "").split(", ").filter(Boolean)) pills.push(pill(check, "caution"));
+  return pills;
 }
 
-function renderTunnelStatus(tunnel) {
-  const status = el("tunnel-status");
-  const connections = el("tunnel-connections");
-  const hasCount = Number.isFinite(tunnel?.registrations);
-  const count = hasCount ? tunnel.registrations : 0;
-  connections.hidden = !hasCount;
-  el("tunnel-connection-count").textContent = hasCount ? String(count) : "";
-  status.hidden = !hasCount;
-  status.setAttribute("aria-label",
-    hasCount ? `${count} active tunnel connection${count === 1 ? "" : "s"}` : "");
+function pill(text, tone, title = "") {
+  const node = document.createElement("span");
+  node.className = `pill pill--${tone}`;
+  node.textContent = text;
+  if (title) node.title = title;
+  return node;
+}
 
-  const note = el("tunnel-note");
-  note.textContent = tunnel?.note ?? "";
-  note.hidden = !note.textContent;
+function renderTunnelList() {
+  const list = el("tunnel-options");
+  const focused = document.activeElement?.closest?.("#tunnel-options [data-tunnel]")?.dataset.tunnel;
+  list.replaceChildren();
+  const choices = [...allTunnels(), { id: "custom", name: "Enter a provider URL", peer: el("tunnel-peer").value }];
+  for (const tunnel of choices) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "provider";
+    button.dataset.tunnel = tunnel.id;
+    const selected = tunnel.id === state.tunnelId;
+    button.setAttribute("aria-pressed", String(selected));
+    // A broken broker cannot be chosen; the one already chosen stays visible as such.
+    button.disabled = !selected && tunnel.id !== "custom" &&
+      tunnelHealth.get(tunnelOrigin(tunnel.peer)) === "broken";
+    const name = document.createElement("span");
+    name.className = "provider__name";
+    name.textContent = tunnel.name;
+    const pills = document.createElement("span");
+    pills.className = "provider__pills";
+    if (tunnel.id !== "custom" || selected) pills.append(...tunnelPills(tunnel.peer, tunnel.note));
+    button.append(name, pills);
+    item.append(button);
+    list.append(item);
+    if (tunnel.id === focused) button.focus();
+  }
 }
 
 function selectTunnel(id) {
-  const select = el("tunnel-select");
-  select.value = id;
-  const tunnel = findTunnel(id);
-  if (tunnel) {
-    el("tunnel-peer").value = tunnel.peer;
-    renderTunnelStatus(tunnel);
-  } else {
-    renderTunnelStatus(null);
-  }
+  const tunnel = id === "custom" ? null : findTunnel(id);
+  state.tunnelId = tunnel ? id : "custom";
+  if (tunnel) el("tunnel-peer").value = tunnel.peer;
+  el("tunnel-peer-field").hidden = Boolean(tunnel);
+  renderTunnelList();
+  readTunnels();
 }
 
-/** Keep the picker truthful when the URL is edited by hand: typing a known
- *  router's address selects it, anything else falls back to "Other…". */
+/** Keep the list truthful when the URL is edited by hand: typing a known
+ *  provider's address selects it, anything else stays on "Enter a provider URL". */
 function syncTunnelPickerFromPeer() {
-  const select = el("tunnel-select");
   const match = findTunnelByPeer(el("tunnel-peer").value);
-  const wanted = match?.id ?? "custom";
-  if (select.value === wanted) return;
-  select.value = wanted;
-  el("tunnel-selected-label").textContent = match?.name ?? "Other…";
-  renderTunnelStatus(match);
-  for (const button of el("tunnel-menu").querySelectorAll(".custom-select__option")) {
-    button.setAttribute("aria-selected", String(button.dataset.value === wanted));
+  if (match && state.tunnelId !== match.id) selectTunnel(match.id);
+  else readTunnels();
+}
+
+/** Check every listed broker once: whether it works, and what it charges. */
+function readTunnels() {
+  const peers = [...allTunnels().map((tunnel) => tunnel.peer), el("tunnel-peer").value];
+  for (const origin of new Set(peers.map((peer) => tunnelOrigin(normalizePeer(peer))).filter(Boolean))) {
+    if (tunnelReads.has(origin)) continue;
+    tunnelReads.add(origin);
+    checkTunnelHealth(origin).then((health) => {
+      tunnelHealth.set(origin, health);
+      settleTunnels();
+    });
+    readTunnelPricing(origin).then((quote) => {
+      tunnelQuotes.set(origin, quote);
+      settleTunnels();
+    });
   }
 }
 
-/** Refresh the provider's status without changing the operator's device choice. */
-async function refreshSelectedTunnel() {
-  const peer = el("tunnel-peer").value.trim();
-  if (!/^https?:\/\//i.test(peer)) return;
-  const probe = await probeTunnel(peer, { timeoutMs: 8000 });
-  if (!probe || el("tunnel-peer").value.trim() !== peer) return;
-  const live = asTunnelEntry(probe);
-  liveTunnels.set(probe.peer.replace(/\/+$/, ""), live);
-  renderTunnelStatus(live);
+/** One line under the list, only when something needs the user: a scan that
+ *  failed, or a chosen provider that does not work. */
+function renderTunnelNote() {
+  const note = el("tunnel-note");
+  const broken = tunnelHealth.get(tunnelOrigin(normalizePeer(el("tunnel-peer").value))) === "broken";
+  if (note.dataset.kind === "scan" && !note.hidden) return;
+  note.dataset.kind = broken ? "broken" : "";
+  note.textContent = !broken ? "" : state.scanning
+    ? "This tunnel isn’t working. Looking for one that does…"
+    : "This tunnel isn’t working. Choose another.";
+  note.hidden = !note.textContent;
 }
 
-async function runTunnelDiscovery({ quiet = false } = {}) {
+function settleTunnels() {
+  autoPickTunnel();
+  render();
+}
+
+/** The selected provider's own read, which consent binds to, else the list's read. */
+function currentQuote(origin) {
+  return origin === pricingPeer && pricingQuote ? pricingQuote : tunnelQuotes.get(origin);
+}
+
+/** Until the user picks, choose a provider that works: the first free one, else
+ *  a paid one. When none of the listed providers works, look for more once. */
+function autoPickTunnel() {
+  if (state.tunnelEdited) return;
+  const current = tunnelOrigin(el("tunnel-peer").value);
+  if (tunnelHealth.get(current) !== "broken") return;
+  const working = allTunnels().filter((tunnel) =>
+    tunnelHealth.get(tunnelOrigin(tunnel.peer)) === "works" && tunnelQuotes.has(tunnelOrigin(tunnel.peer)));
+  const pick = working.find((tunnel) => tunnelQuotes.get(tunnelOrigin(tunnel.peer)).kind === "free") ??
+    working.find((tunnel) => tunnelQuotes.get(tunnelOrigin(tunnel.peer)).kind === "paid");
+  if (pick) selectTunnel(pick.id);
+  else if (!state.scanned && !state.scanning && allTunnels().every((tunnel) =>
+    tunnelHealth.has(tunnelOrigin(tunnel.peer)))) runTunnelDiscovery();
+}
+
+async function runTunnelDiscovery() {
   const button = el("tunnel-discover");
-  const note = el("tunnel-discover-note");
+  const found = el("tunnel-found");
+  const note = el("tunnel-note");
+  state.scanning = true;
   button.disabled = true;
-  button.textContent = "Searching…";
-  if (!quiet) {
-    note.hidden = false;
-    note.textContent = "Reading location records…";
-  }
+  button.setAttribute("aria-busy", "true");
+  button.title = "Looking for public tunnels…";
+  found.hidden = true;
+  if (note.dataset.kind === "scan") note.hidden = true;
+  renderTunnelNote();
   try {
-    const { candidates, tunnels, incomplete } = await discoverTunnels({ timeoutMs: 8000 });
-    // A built-in router that also turns up in discovery is enriched, not
-    // duplicated: its live pin and node count land in `liveTunnels` and it keeps its
-    // own entry in the list.
+    const { tunnels } = await discoverTunnels({ timeoutMs: 8000 });
+    // A built-in provider that also turns up in discovery keeps its own entry,
+    // with any failed check from the scan.
     const known = new Set(TUNNELS.map((tunnel) => tunnel.peer.replace(/\/+$/, "")));
     for (const tunnel of tunnels) liveTunnels.set(tunnel.peer, asTunnelEntry(tunnel));
     discoveredTunnels = tunnels
       .filter((tunnel) => !known.has(tunnel.peer))
       .map(asTunnelEntry);
-    const current = el("tunnel-select").value;
-    renderTunnelOptions(current);
+    found.textContent = `${tunnels.length} found`;
+    found.hidden = false;
+  } catch {
+    note.textContent = "The scan could not finish. Try again shortly, or enter a provider URL.";
+    note.dataset.kind = "scan";
     note.hidden = false;
-    const count = `${tunnels.length} tunnel provider${tunnels.length === 1 ? "" : "s"}`;
-    note.textContent = tunnels.length
-      ? `Found ${count}. Choose a provider from the Tunnel menu.`
-      : "No providers found in this scan. You can scan again or enter a provider URL.";
-    if (incomplete) note.textContent += " This scan covers recent location records.";
-    if (!quiet && tunnels.length && el("tunnel-menu").hidden) {
-      el("tunnel-trigger").click();
-    }
-  } catch (exc) {
-    if (!quiet) {
-      note.hidden = false;
-      note.textContent = "The scan could not finish. Try again shortly, or enter a provider URL.";
-    }
   } finally {
+    state.scanning = false;
+    state.scanned = true;
     button.disabled = false;
-    button.textContent = "Scan for alternative tunnels";
+    button.removeAttribute("aria-busy");
+    button.title = "Find public tunnels";
+    readTunnels();
+    render();
   }
 }
 
@@ -615,20 +654,23 @@ function bindEvents() {
     moveLayerAround(draggedLayerId, target.dataset.layer, after);
     draggedLayerId = null;
   });
-  el("tunnel-select").addEventListener("change", (event) => {
+  el("tunnel-options").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tunnel]");
+    if (!button || button.disabled || button.dataset.tunnel === state.tunnelId) return;
     state.tunnelEdited = true;
-    if (event.target.value !== "custom") selectTunnel(event.target.value);
-    else renderTunnelStatus(null);
+    const custom = button.dataset.tunnel === "custom";
+    if (custom) el("tunnel-peer").value = "";
+    selectTunnel(button.dataset.tunnel);
     render();
-    refreshSelectedTunnel();
+    if (custom) el("tunnel-peer").focus();
   });
   el("tunnel-consent").addEventListener("change", () => {
     reviewedTerms = el("tunnel-consent").checked ? displayedTerms : "";
     render();
   });
   el("tunnel-discover").addEventListener("click", runTunnelDiscovery);
-  // A hand-typed tunnel gets the same treatment once the field settles.
-  el("tunnel-peer").addEventListener("change", () => refreshSelectedTunnel());
+  // A hand-typed provider is checked once the field settles.
+  el("tunnel-peer").addEventListener("change", () => syncTunnelPickerFromPeer());
   el("zone-select").addEventListener("change", (event) => {
     if (event.target.value !== "custom") selectZone(event.target.value);
     else el("zone-note").textContent = "";
@@ -642,10 +684,7 @@ function bindEvents() {
   ]) {
     el(id).addEventListener("input", (event) => {
       syncNumberStepper(event.target);
-      if (event.target.id === "tunnel-peer") {
-        state.tunnelEdited = true;
-        syncTunnelPickerFromPeer();
-      }
+      if (event.target.id === "tunnel-peer") state.tunnelEdited = true;
       if (event.target.id === "inference-provider") {
         el("inference-key-fields").hidden = !event.target.value || event.target.value === "apus";
         el("inference-free-note").hidden = event.target.value !== "apus";
@@ -714,7 +753,7 @@ let displayedTerms = "";
 function tunnelReview() {
   const enabled = state.layers.some((layer) => ["full", "staked-bundler", "tunnel"].includes(layer));
   const peer = enabled ? tunnelOrigin(normalizePeer(el("tunnel-peer").value)) : "";
-  const workers = Math.max(1, Math.min(32, parseInt(el("tunnel-workers").value, 10) || 8));
+  const workers = workerCount();
   if (peer !== pricingPeer) {
     clearTimeout(pricingTimer);
     pricingController?.abort();
@@ -725,7 +764,7 @@ function tunnelReview() {
     pricingPeer = peer;
     if (peer) pricingTimer = setTimeout(async () => {
       const result = await readTunnelPricing(peer, { signal: controller.signal });
-      if (!controller.signal.aborted) { pricingQuote = result; render(); }
+      if (!controller.signal.aborted) { pricingQuote = result; tunnelQuotes.set(peer, result); render(); }
     }, 180);
   }
   const terms = tunnelReviewKey(pricingQuote, workers);
@@ -736,8 +775,6 @@ function tunnelReview() {
   el("tunnel-consent").checked = !!terms && terms === reviewedTerms;
   el("tunnel-consent-row").hidden = !terms;
   el("tunnel-credit-hint").hidden = !terms;
-  el("tunnel-pricing").textContent = !peer ? "" : pricingQuote
-    ? describeTunnelPricing(pricingQuote, workers) : "Checking tunnel pricing…";
   if (peer && !pricingQuote) throw new Error("Checking tunnel pricing…");
   if (terms && terms !== reviewedTerms) throw new Error("Review the tunnel rates to continue.");
   return terms ? peer : undefined;
@@ -783,10 +820,9 @@ async function loadDeployment() {
     // before enabling a download.
     state.deployment = deployment;
     if (!state.tunnelEdited) {
-      el("tunnel-peer").value = peer.origin;
-      syncTunnelPickerFromPeer();
-      renderTunnelStatus(findTunnelByPeer(peer.origin));
-      refreshSelectedTunnel();
+      const release = findTunnelByPeer(peer.origin);
+      if (!release) el("tunnel-peer").value = peer.origin;
+      selectTunnel(release?.id ?? "custom");
     }
     el("deployment-status").textContent = deployment.mode === "unavailable"
       ? "This package release is not available yet. Configuration can be saved once it is ready."
@@ -813,6 +849,8 @@ function render() {
   el("apply-hint").textContent = ownerMissing
     ? "Paste your extension wallet address to continue."
     : inAndee() ? "Next: Apply & close, then reopen PermawebOS." : "Next: Load JSON in PermawebOS, then Apply & close and reopen.";
+  renderTunnelList();
+  renderTunnelNote();
   try {
     const reviewedTunnelPeer = tunnelReview();
     const config = buildConfig({ ...currentChoices(), reviewedTunnelPeer });
