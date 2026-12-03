@@ -504,3 +504,22 @@ test("an already cancelled probe does not start any scalar or JSON requests", as
     assert.equal(requests, 0);
   });
 });
+
+test("a broker that lists a 40-key message out of order does not work", async () => {
+  const { checkTunnelHealth } = await import("../src/tunnel-discovery.js");
+  const keys = Array.from({ length: 40 }, (_, i) => "k" + String(i + 1).padStart(2, "0"));
+  const answer = (body, status = 200) => async (url) => {
+    assert.match(url, /^https:\/\/broker\.example\/~message@1\.0\/keys\?k01=1&k02=1/);
+    return status === 200 ? Response.json(body) : new Response(null, { status });
+  };
+  const check = (fetcher) => checkTunnelHealth("https://broker.example", { fetcher });
+  assert.equal(await check(answer(keys)), "works");
+  // HyperBEAM renders a list as a map numbered from 1, with its own keys beside it.
+  assert.equal(await check(answer({ body: { ...Object.fromEntries(keys.map((k, i) => [String(i + 1), k])), status: 200 } })), "works");
+  // iloveao.online on 2026-12-02 (cfb1035e): every key there, out of order.
+  assert.equal(await check(answer([...keys.slice(20), ...keys.slice(0, 20)])), "broken");
+  assert.equal(await check(answer(keys.slice(1))), "broken");
+  assert.equal(await check(answer(null, 404)), "broken");
+  assert.equal(await check(async () => { throw new TypeError("offline"); }), "broken");
+  assert.equal(await checkTunnelHealth("http://broker.example", { fetcher: answer(keys) }), "broken");
+});

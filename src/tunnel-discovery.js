@@ -388,6 +388,50 @@ export function asTunnelEntry(tunnel) {
   };
 }
 
+// More than 32 keys: past that size an Erlang map no longer keeps its keys in order.
+const HEALTH_KEYS = Array.from({ length: 40 }, (_, index) => "k" + String(index + 1).padStart(2, "0"));
+
+/** Whether a broker can carry the messages a current node sends: "works" or "broken".
+ *
+ *  HyperBEAM builds before the sorted-keys fixes of 2026-11-02 (httpsig
+ *  9737acee0, message c608a31a0) give the keys of a message of more than 32
+ *  keys out of order and encode such messages for the nodes they tunnel to the
+ *  same way; current nodes then hang. Their small reads, status included,
+ *  still answer. So ask the broker to list the keys of a 40-key message
+ *  (`~message@1.0/keys`, read-only) and require them in order. A broker that
+ *  does not answer in time does not work either. The wallet's node setup runs
+ *  the same check (os-ui tunnelHealth.ts). */
+export async function checkTunnelHealth(peer, { signal, fetcher = fetch, timeoutMs = 8000 } = {}) {
+  const base = tunnelOrigin(peer);
+  if (!base) return "broken";
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timer = setTimeout(cancel, timeoutMs);
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    const query = HEALTH_KEYS.map((key) => key + "=1").join("&");
+    const res = await fetcher(base + "/~message@1.0/keys?" + query, {
+      headers: { accept: "application/json" }, redirect: "error", cache: "no-store",
+      credentials: "omit", signal: controller.signal,
+    });
+    if (!res.ok) return "broken";
+    let body = await res.json();
+    if (body && typeof body === "object" && "body" in body) body = body.body;
+    const list = Array.isArray(body) ? body : body && typeof body === "object"
+      ? Object.entries(body).filter(([key]) => /^\d+$/.test(key))
+        .sort(([a], [b]) => Number(a) - Number(b)).map(([, value]) => value)
+      : [];
+    const keys = list.filter((key) => HEALTH_KEYS.includes(key));
+    return keys.length === HEALTH_KEYS.length && keys.every((key, index) => key === HEALTH_KEYS[index])
+      ? "works" : "broken";
+  } catch {
+    return "broken";
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
 // Read the same public configuration that p4 uses for tunnel worker requests.
 const TUNNEL_AO = "0syT13r0s0tgPmIed95bJnuSqaD29HQNN8D3ElLSrsc";
 const id = /^[A-Za-z0-9_-]{43}$/;
