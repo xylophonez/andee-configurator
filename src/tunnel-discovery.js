@@ -537,6 +537,32 @@ export function describeTunnelPricing(quote, workers) {
   return "Connection: " + rates.connection + "\nBandwidth: " + rates.bandwidth;
 }
 
+/** An AO amount in base units to three significant digits ("1.14 AO"), as the wallet shows prices. */
+function aoShort(units) {
+  return new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3, maximumFractionDigits: 12 })
+    .format(Number(units) / 1e12) + " AO";
+}
+
+/** A provider's price in one short label, the way the wallet's node setup shows
+ *  it: Free, what `workers` cost for 30 days, or per MB when only traffic is
+ *  charged. `detail` carries the full rates. Undefined until a quote is read. */
+export function tunnelPrice(quote, workers) {
+  if (!quote) return undefined;
+  if (quote.kind === "free") return { kind: "free", label: "Free", detail: "" };
+  const rates = tunnelRates(quote, workers);
+  if (quote.kind !== "paid" || !rates) {
+    return { kind: "unknown", label: "No rates", detail: describeTunnelPricing(quote, workers) };
+  }
+  const [seconds, request, response] = quote.prices.map(BigInt);
+  const time = quote.charged[0] ? seconds : 0n;
+  const traffic = request > response ? request : response;
+  const count = BigInt(Number.isInteger(workers) && workers > 0 ? workers : 1);
+  const label = time
+    ? aoShort(time * count * MONTH) + " / 30 days"
+    : traffic ? aoShort(traffic * MB) + " / MB" : "Free";
+  return { kind: "paid", label, detail: describeTunnelPricing(quote, workers) };
+}
+
 export function tunnelReviewKey(quote, workers) {
   return quote?.kind === "paid" ? JSON.stringify([quote.peer, quote.deposit, quote.token, quote.prices, quote.charged, workers]) : "";
 }

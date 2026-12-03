@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readTunnelPricing, describeTunnelPricing, tunnelRates, tunnelReviewKey } from "../src/tunnel-discovery.js";
+import { readTunnelPricing, describeTunnelPricing, tunnelPrice, tunnelRates, tunnelReviewKey } from "../src/tunnel-discovery.js";
 import { buildConfig } from "../src/build-config.js";
 
 const peer = "https://broker.example";
@@ -95,4 +95,19 @@ test("reads a tariff charged through ao-payment@1.13 and refuses ledgers before 
   assert.equal((await quote(withLedger("ao-payment@1.13"))).kind, "paid");
   assert.equal((await quote(withLedger("ao-payment@1.11"))).kind, "unknown");
   assert.equal((await quote(withLedger("other-ledger@1.13"))).kind, "unknown");
+});
+
+test("a provider's price reads as one short label, with the full rates as detail", async () => {
+  const paid = await quote(base);
+  assert.deepEqual(tunnelPrice(paid, 8), {
+    kind: "paid", label: "2.07 AO / 30 days",
+    detail: "Connection: 2.0736 AO per 30 days for 8 workers\nBandwidth: 0.000001 AO per MB",
+  });
+  // Mystical's live tariff, 8 workers: the number Ben saw as 1.14068736 AO.
+  assert.equal(tunnelPrice({...paid, prices:["55010","0","0"]}, 8).label, "1.14 AO / 30 days");
+  assert.equal(tunnelPrice({...paid, prices:["0","2","1"]}, 8).label, "0.000002 AO / MB");
+  assert.equal(tunnelPrice({...paid, charged:[false,true]}, 8).label, "0.000001 AO / MB");
+  assert.deepEqual(tunnelPrice({kind:"free",peer}, 8), {kind:"free", label:"Free", detail:""});
+  assert.equal(tunnelPrice({kind:"unknown",peer}, 8).label, "No rates");
+  assert.equal(tunnelPrice(undefined, 8), undefined);
 });
