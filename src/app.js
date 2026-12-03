@@ -46,6 +46,7 @@ const state = {
   tunnelId: "custom",
   scanning: false,
   scanned: false,
+  scanFailed: false,
 };
 
 // Each listed broker's health (checkTunnelHealth) and published rates, keyed by
@@ -484,16 +485,21 @@ function readTunnels() {
   }
 }
 
-/** One line under the list, only when something needs the user: a scan that
- *  failed, or a chosen provider that does not work. */
+/** One line under the list, only when it changes what the user does next: the
+ *  chosen provider does not work (and the search for another, or why it
+ *  stopped), or the chosen provider is paid. */
 function renderTunnelNote() {
   const note = el("tunnel-note");
-  const broken = tunnelHealth.get(tunnelOrigin(normalizePeer(el("tunnel-peer").value))) === "broken";
-  if (note.dataset.kind === "scan" && !note.hidden) return;
-  note.dataset.kind = broken ? "broken" : "";
-  note.textContent = !broken ? "" : state.scanning
-    ? "This tunnel isn’t working. Looking for one that does…"
-    : "This tunnel isn’t working. Choose another.";
+  const origin = tunnelOrigin(normalizePeer(el("tunnel-peer").value));
+  const broken = tunnelHealth.get(origin) === "broken";
+  const paid = tunnelHealth.get(origin) === "works" && currentQuote(origin)?.kind === "paid";
+  note.textContent = broken
+    ? state.scanning
+      ? "This tunnel isn’t working. Looking for one that does…"
+      : state.scanFailed
+        ? "This tunnel isn’t working and the search didn’t finish. Search again or enter a provider URL."
+        : "This tunnel isn’t working. Choose another."
+    : paid ? "Paid tunnel: top it up in your wallet when you connect this node." : "";
   note.hidden = !note.textContent;
 }
 
@@ -525,13 +531,11 @@ function autoPickTunnel() {
 async function runTunnelDiscovery() {
   const button = el("tunnel-discover");
   const found = el("tunnel-found");
-  const note = el("tunnel-note");
   state.scanning = true;
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   button.title = "Looking for public tunnels…";
   found.hidden = true;
-  if (note.dataset.kind === "scan") note.hidden = true;
   renderTunnelNote();
   try {
     const { tunnels } = await discoverTunnels({ timeoutMs: 8000 });
@@ -544,10 +548,9 @@ async function runTunnelDiscovery() {
       .map(asTunnelEntry);
     found.textContent = `${tunnels.length} found`;
     found.hidden = false;
+    state.scanFailed = false;
   } catch {
-    note.textContent = "The scan could not finish. Try again shortly, or enter a provider URL.";
-    note.dataset.kind = "scan";
-    note.hidden = false;
+    state.scanFailed = true;
   } finally {
     state.scanning = false;
     state.scanned = true;
@@ -605,6 +608,8 @@ function syncNumberStepper(input) {
   decrease.disabled = input.min !== "" && value <= Number(input.min);
   increase.disabled = input.max !== "" && value >= Number(input.max);
 }
+
+let typedPeerTimer;
 
 function bindEvents() {
   for (const button of document.querySelectorAll("[data-zone-mode]")) {
@@ -664,10 +669,6 @@ function bindEvents() {
     render();
     if (custom) el("tunnel-peer").focus();
   });
-  el("tunnel-consent").addEventListener("change", () => {
-    reviewedTerms = el("tunnel-consent").checked ? displayedTerms : "";
-    render();
-  });
   el("tunnel-discover").addEventListener("click", runTunnelDiscovery);
   // A hand-typed provider is checked once the field settles.
   el("tunnel-peer").addEventListener("change", () => syncTunnelPickerFromPeer());
@@ -684,7 +685,11 @@ function bindEvents() {
   ]) {
     el(id).addEventListener("input", (event) => {
       syncNumberStepper(event.target);
-      if (event.target.id === "tunnel-peer") state.tunnelEdited = true;
+      if (event.target.id === "tunnel-peer") {
+        state.tunnelEdited = true;
+        clearTimeout(typedPeerTimer);
+        typedPeerTimer = setTimeout(readTunnels, 600);
+      }
       if (event.target.id === "inference-provider") {
         el("inference-key-fields").hidden = !event.target.value || event.target.value === "apus";
         el("inference-free-note").hidden = event.target.value !== "apus";
@@ -747,8 +752,10 @@ let pricingPeer;
 let pricingQuote;
 let pricingController;
 let pricingTimer;
-let reviewedTerms = "";
-let displayedTerms = "";
+
+/** A state the user waits through, not a mistake: it holds the button with a
+ *  calm line and never shows as an error. */
+class Waiting extends Error {}
 
 function tunnelReview() {
   const enabled = state.layers.some((layer) => ["full", "staked-bundler", "tunnel"].includes(layer));
@@ -760,23 +767,19 @@ function tunnelReview() {
     pricingController = new AbortController();
     const controller = pricingController;
     pricingQuote = null;
-    reviewedTerms = "";
     pricingPeer = peer;
     if (peer) pricingTimer = setTimeout(async () => {
       const result = await readTunnelPricing(peer, { signal: controller.signal });
       if (!controller.signal.aborted) { pricingQuote = result; tunnelQuotes.set(peer, result); render(); }
     }, 180);
   }
+  // Consent is the price on screen: applying with a paid provider's price
+  // showing accepts it. The config built here is the one for exactly that
+  // price and worker count; any change re-renders the price and the config.
   const terms = tunnelReviewKey(pricingQuote, workers);
-  if (terms !== displayedTerms) {
-    reviewedTerms = "";
-    displayedTerms = terms;
-  }
-  el("tunnel-consent").checked = !!terms && terms === reviewedTerms;
-  el("tunnel-consent-row").hidden = !terms;
-  el("tunnel-credit-hint").hidden = !terms;
-  if (peer && !pricingQuote) throw new Error("Checking tunnel pricing…");
-  if (terms && terms !== reviewedTerms) throw new Error("Review the tunnel rates to continue.");
+  const health = peer ? tunnelHealth.get(peer) : "works";
+  if (peer && (!pricingQuote || !health)) throw new Waiting("Checking your tunnel…");
+  if (health === "broken") throw new Waiting("Choose a tunnel that works.");
   return terms ? peer : undefined;
 }
 
@@ -846,9 +849,8 @@ function render() {
   const beneficiaryError = el("beneficiary-error");
   const needsOwner = state.layers.includes("full") || state.layers.includes("ouroboros");
   const ownerMissing = needsOwner && !el("agent-owner").value.trim();
-  el("apply-hint").textContent = ownerMissing
-    ? "Paste your extension wallet address to continue."
-    : inAndee() ? "Next: Apply & close, then reopen PermawebOS." : "Next: Load JSON in PermawebOS, then Apply & close and reopen.";
+  const nextStep = inAndee() ? "Next: Apply & close, then reopen PermawebOS." : "Next: Load JSON in PermawebOS, then Apply & close and reopen.";
+  el("apply-hint").textContent = ownerMissing ? "Paste your extension wallet address to continue." : nextStep;
   renderTunnelList();
   renderTunnelNote();
   try {
@@ -871,7 +873,11 @@ function render() {
     lastPreviewText = "";
     el("preview").textContent = "";
     const message = exc instanceof Error ? exc.message : String(exc);
-    if (message.includes("beneficiary")) {
+    if (exc instanceof Waiting) {
+      if (!ownerMissing) el("apply-hint").textContent = message;
+      error.hidden = true;
+      beneficiaryError.hidden = true;
+    } else if (message.includes("beneficiary")) {
       beneficiaryError.hidden = false;
       error.textContent = "Check your payout address in Bundler settings.";
       error.hidden = false;
