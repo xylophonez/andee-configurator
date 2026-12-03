@@ -1,6 +1,6 @@
 // Location records provide candidate endpoints. Live probes report what those
-// endpoints say now. Neither is an independent measurement verdict; the
-// picker must keep that limit visible.
+// endpoints say now. Neither is an independent measurement verdict, so a
+// discovered entry is never marked verified.
 
 const GATEWAY = "https://arweave.net";
 
@@ -372,9 +372,10 @@ export function asTunnelEntry(tunnel) {
   // Say what is wrong with it, not just that something is. A user choosing a
   // router can weigh "nobody vouches for this address" themselves; "suspicious"
   // tells them nothing and invites ignoring it.
+  // Only checks that ran and failed. No measurement runs here, so none is
+  // listed; `verified` stays false until one does.
   if (tunnel.identityMatch === false) warnings.push("record signed by another address");
   if (tunnel.expired) warnings.push("record expired");
-  warnings.push("measurement not verified");
   return {
     id: `discovered:${host}`,
     name: host,

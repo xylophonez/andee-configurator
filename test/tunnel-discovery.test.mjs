@@ -290,8 +290,11 @@ test("a discovered router is shaped like a built-in one", () => {
   assert.equal(entry.registrations, 1);
   assert.ok(!("free" in entry), "tunnels carry no price");
   assert.doesNotMatch(entry.note, /price|payment/);
-  assert.match(entry.note, /measurement not verified/);
+  // No measurement runs, so none is listed as a failed check; verified stays false.
+  assert.equal(entry.note, "");
   assert.equal(entry.verified, false);
+  const stale = asTunnelEntry({ peer: "https://y.example", identityMatch: false, expired: true });
+  assert.equal(stale.note, "record signed by another address, record expired");
 });
 
 test("hosts nobody else can reach are discarded", async () => {
