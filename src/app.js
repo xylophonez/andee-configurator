@@ -242,11 +242,9 @@ function renderCapabilities() {
         button.setAttribute("aria-selected", String(state.layers.includes(button.dataset.value)));
       }
       const selected = state.layers.map((id) => capabilityById(id)).filter(Boolean);
-      el("capability-count").textContent = selected.length === 1
-        ? "Profile"
-        : `Custom · ${selected.length} features`;
+      el("capability-count").textContent = selected.length === 1 ? "Profile" : "Custom";
       el("capability-summary").textContent = selected.length
-        ? selected.map((capability) => capability.name).join(" · ")
+        ? selected.map((capability) => capability.name).join(", ")
         : "Local node only";
     },
   };
@@ -619,6 +617,7 @@ function showWalletOwner(owner) {
   el("agent-owner-known").hidden = !owner;
   el("agent-owner-field").hidden = Boolean(owner);
   el("agent-owner-help").hidden = Boolean(owner);
+  el("owner-step").hidden = Boolean(owner);
   if (!owner) return;
   el("agent-owner").value = owner;
   el("agent-owner-short").textContent = `${owner.slice(0, 5)}…${owner.slice(-5)}`;
@@ -748,7 +747,6 @@ function applyLayers() {
   el("profile-description").textContent = full
     ? "Full includes your agent, free AI and optional ChatGPT or API connections."
     : "Choose the capabilities you want this node to provide.";
-  el("agent-description").textContent = "Your agent, AI connections, messaging and your node's execution tools are configured together.";
   el("setup-guide").hidden = !full && !active.has("ouroboros");
   el("custom-layers").hidden = preset;
   el("bundler-card").open = !full;
@@ -798,7 +796,9 @@ function tunnelReview() {
   const terms = tunnelReviewKey(pricingQuote, workers);
   const health = peer ? tunnelHealth.get(peer) : "works";
   if (peer && (!pricingQuote || !health)) throw new Waiting("Checking your tunnel…");
-  if (health === "broken") throw new Waiting("Choose a tunnel that works.");
+  if (health === "broken") {
+    throw new Waiting(state.scanning ? "Looking for a tunnel that works…" : "Choose a tunnel that works.");
+  }
   return terms ? peer : undefined;
 }
 
@@ -849,9 +849,9 @@ async function loadDeployment() {
     el("deployment-status").textContent = deployment.mode === "unavailable"
       ? "This package release is not available yet. Configuration can be saved once it is ready."
       : deployment.mode === "production"
-      ? "Bundler packages ready · AO payments and Arweave uploads"
+      ? "Ready for AO payments and Arweave uploads."
       : deployment.mode === "live-test"
-      ? "Live upload test · real AO payments and Arweave uploads"
+      ? "Live upload test with real AO payments and Arweave uploads."
       : "Local test setup";
   } catch {
     state.deployment = null;

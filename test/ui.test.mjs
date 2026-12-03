@@ -24,3 +24,20 @@ test("the address the wallet hands over fills the owner, so the page doesn't ask
   assert.match(app, /showWalletOwner\(walletOwnerFromHash\(location\.hash\)\)/);
   assert.match(page, /id="agent-owner-known" hidden/);
 });
+
+test("the page carries no middle dots and no lines nothing acts on", async () => {
+  const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  for (const [name, text] of [["index.html", page], ["app.js", app], ["styles.css", styles]]) {
+    assert.doesNotMatch(text, /·/, `${name} uses a middle dot`);
+  }
+  for (const line of [
+    "Generated on this device",
+    "configured together",
+    "No API key or callback URL is needed here",
+    "This screen does not set a fixed upload price",
+    "Scan for alternative tunnels",
+    "This scan covers recent location records",
+  ]) {
+    assert.ok(!page.includes(line) && !app.includes(line), line);
+  }
+});

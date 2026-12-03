@@ -1119,17 +1119,10 @@ main {
   transform: translateX(-50%);
 }
 
-.privacy-note,
 .inline-note,
 .error {
   font-size: 0.72rem;
   line-height: 1.45;
-}
-
-.privacy-note {
-  padding: 0.2rem 0 0;
-  color: var(--text-tertiary);
-  text-align: center;
 }
 
 .inline-note {
