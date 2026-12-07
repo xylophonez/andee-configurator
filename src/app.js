@@ -9,7 +9,7 @@ import { initTheme } from "./theme.js";
 import { discoverTunnels, checkTunnelHealth, asTunnelEntry, readTunnelPricing, tunnelPrice, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
 import "./andee-phone.js";
 import { publicConfigPreview } from "./provider-config.js";
-import { walletOwnerFromHash } from "./agent-config.js";
+import { OWNER_LIMIT_DEFAULT, walletOwnerFromHash } from "./agent-config.js";
 
 const el = (id) => document.getElementById(id);
 const inAndee = () => window.AndeeBridge?.isAndee?.() === true;
@@ -388,6 +388,8 @@ function boot() {
   el("tunnel-workers").value = "8";
   el("tunnel-impl").value = TUNNEL_IMPL;
   el("max-items").value = "1000";
+  el("max-agents").value = String(OWNER_LIMIT_DEFAULT);
+  el("max-spaces").value = String(OWNER_LIMIT_DEFAULT);
   showWalletOwner(walletOwnerFromHash(location.hash));
   selectTunnel(TUNNELS[0]?.id ?? "custom");
   renderZoneOptions();
@@ -695,6 +697,7 @@ function bindEvents() {
     "zone-name", "zone-peer",
     "beneficiary", "max-items", "disable-hyperbuddy", "agent-owner",
     "inference-provider", "inference-key", "inference-model",
+    "max-agents", "max-spaces", "no-owner-limit",
   ]) {
     el(id).addEventListener("input", (event) => {
       syncNumberStepper(event.target);
@@ -702,6 +705,9 @@ function bindEvents() {
         state.tunnelEdited = true;
         clearTimeout(typedPeerTimer);
         typedPeerTimer = setTimeout(readTunnels, 600);
+      }
+      if (event.target.id === "no-owner-limit") {
+        el("owner-limit-fields").hidden = event.target.checked;
       }
       if (event.target.id === "inference-provider") {
         el("inference-key-fields").hidden = !event.target.value || event.target.value === "apus";
@@ -820,6 +826,9 @@ function currentChoices() {
       model: el("inference-model").value,
     },
     maxItems: el("max-items").value,
+    // 0 is no limit; 10 is the node's own default and is not written.
+    maxAgents: el("no-owner-limit").checked ? 0 : el("max-agents").value,
+    maxSpaces: el("no-owner-limit").checked ? 0 : el("max-spaces").value,
     disableHyperbuddy: !el("disable-hyperbuddy").checked,
   };
 }

@@ -47,3 +47,12 @@ test("a typed limit reads as the device reads it", () => {
   ]) assert.equal(ownerLimit(value), limit, String(value));
 });
 
+test("the limits sit with the agent, start at 10 and offer No limit", () => {
+  const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  const card = page.slice(page.indexOf('id="agent-card"'), page.indexOf('id="tunnel-card"'));
+  for (const id of ["max-agents", "max-spaces", "no-owner-limit", "owner-limit-fields"]) assert.match(card, new RegExp(`id="${id}"`));
+  assert.match(card, /every owner on this node, you included/);
+  assert.match(app, /el\("max-agents"\)\.value = String\(OWNER_LIMIT_DEFAULT\)/);
+  assert.match(app, /no-owner-limit"\)\.checked \? 0/);
+});

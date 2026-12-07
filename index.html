@@ -109,6 +109,38 @@
                 </div>
               </div>
             </details>
+            <details class="subsettings" id="owner-limits">
+              <summary>Limits</summary>
+              <div class="subsettings__body">
+                <p>Applies to every owner on this node, you included.</p>
+                <div class="field-list" id="owner-limit-fields">
+                <div class="field-row field-row--compact" id="max-agents-field">
+                  <span>Agents</span>
+                  <span class="number-stepper">
+                    <button type="button" data-step-target="max-agents" data-step-direction="down" aria-label="Decrease agents">−</button>
+                    <input id="max-agents" type="number" min="1" max="1000" inputmode="numeric" aria-label="Agents per owner" />
+                    <button type="button" data-step-target="max-agents" data-step-direction="up" aria-label="Increase agents">+</button>
+                  </span>
+                </div>
+                <div class="field-row field-row--compact" id="max-spaces-field">
+                  <span>Groups</span>
+                  <span class="number-stepper">
+                    <button type="button" data-step-target="max-spaces" data-step-direction="down" aria-label="Decrease groups">−</button>
+                    <input id="max-spaces" type="number" min="1" max="1000" inputmode="numeric" aria-label="Groups per owner" />
+                    <button type="button" data-step-target="max-spaces" data-step-direction="up" aria-label="Increase groups">+</button>
+                  </span>
+                </div>
+                </div>
+                <label class="switch-row switch-row--direct">
+                  <span class="switch-row__copy">
+                    <span>No limit</span>
+                    <small>Owners can make any number of agents and groups.</small>
+                  </span>
+                  <input id="no-owner-limit" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+              </div>
+            </details>
           </div>
         </section>
 

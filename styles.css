@@ -935,6 +935,31 @@ main {
   background: var(--neutral-1);
 }
 
+/* A switch whose checkbox is the setting itself: checked is on. */
+.field-list + .switch-row--direct {
+  margin-top: 0.7rem;
+}
+
+.switch-row--direct input:not(:checked) + .switch {
+  border-color: var(--neutral-4);
+  background: var(--neutral-5);
+}
+
+.switch-row--direct input:not(:checked) + .switch::after {
+  transform: none;
+  background: var(--paper);
+}
+
+.switch-row--direct input:checked + .switch {
+  border-color: color-mix(in srgb, var(--positive) 50%, var(--neutral-4));
+  background: var(--positive);
+}
+
+.switch-row--direct input:checked + .switch::after {
+  transform: translateX(1.05rem);
+  background: var(--neutral-1);
+}
+
 .config-panel > details > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem;
