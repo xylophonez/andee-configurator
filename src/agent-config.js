@@ -13,6 +13,29 @@ export function walletOwnerFromHash(hash) {
   return isOwnerAddress(owner) ? owner : "";
 }
 
+/** Agents and groups each owner may have. ouroboros@1.0 reads ouroboros-max-agents
+ *  and ouroboros-max-spaces on every create (owner_limits), counts the operator
+ *  like any other owner, and treats unset as 10 and 0 as no limit. 10 is not
+ *  written, as other keys that equal their node default are not. */
+export const OWNER_LIMIT_DEFAULT = 10;
+export const OWNER_LIMIT_MAX = 1000;
+
+export function ownerLimit(value) {
+  if (value === 0 || value === "0" || value === "none") return 0;
+  const n = Number.parseInt(value, 10);
+  if (!Number.isFinite(n) || n < 1) return OWNER_LIMIT_DEFAULT;
+  return Math.min(OWNER_LIMIT_MAX, n);
+}
+
+function ownerLimits(choices) {
+  const limits = {};
+  for (const [key, value] of [["ouroboros-max-agents", choices.maxAgents], ["ouroboros-max-spaces", choices.maxSpaces]]) {
+    const limit = ownerLimit(value);
+    if (limit !== OWNER_LIMIT_DEFAULT) limits[key] = limit;
+  }
+  return limits;
+}
+
 export function agentConfig(choices) {
   const owner = String(choices.agentOwner || "").trim();
   if (!isOwnerAddress(owner)) {
@@ -40,6 +63,7 @@ export function agentConfig(choices) {
     operator: owner,
     "ouroboros-operator-address": owner,
     "ouroboros-execution-device": "andock@1.0",
+    ...ownerLimits(choices),
     "trusted-devices": trusted,
     "intelligence-pool-directory": "../intelligence-pool",
     "intelligence-pool-compute-mode": "shared",
