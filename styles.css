@@ -924,40 +924,19 @@ main {
   transition: transform 120ms ease;
 }
 
-/* The stored setting is disableHyperbuddy, so unchecked means the UI is on. */
-.switch-row input:not(:checked) + .switch {
+/* A checked box is on. */
+.switch-row input:checked + .switch {
   border-color: color-mix(in srgb, var(--positive) 50%, var(--neutral-4));
   background: var(--positive);
 }
 
-.switch-row input:not(:checked) + .switch::after {
+.switch-row input:checked + .switch::after {
   transform: translateX(1.05rem);
   background: var(--neutral-1);
 }
 
-/* A switch whose checkbox is the setting itself: checked is on. */
-.field-list + .switch-row--direct {
+.field-list + .switch-row {
   margin-top: 0.7rem;
-}
-
-.switch-row--direct input:not(:checked) + .switch {
-  border-color: var(--neutral-4);
-  background: var(--neutral-5);
-}
-
-.switch-row--direct input:not(:checked) + .switch::after {
-  transform: none;
-  background: var(--paper);
-}
-
-.switch-row--direct input:checked + .switch {
-  border-color: color-mix(in srgb, var(--positive) 50%, var(--neutral-4));
-  background: var(--positive);
-}
-
-.switch-row--direct input:checked + .switch::after {
-  transform: translateX(1.05rem);
-  background: var(--neutral-1);
 }
 
 .config-panel > details > summary {
