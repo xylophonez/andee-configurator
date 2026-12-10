@@ -36,6 +36,13 @@ function ownerLimits(choices) {
   return limits;
 }
 
+/** How often ouroboros@1.0 ticks each space's delivery cron (space_tick/1;
+ *  1-second when unset). Every tick passes the node's rate limit, 1000
+ *  requests a minute: at 1 second a phone holding about 15 spaces, agents'
+ *  home spaces included, runs out and stops delivering. At 10 seconds a
+ *  post reaches its space's members within 10 s. */
+export const SPACE_TICK = "10-second";
+
 export function agentConfig(choices) {
   const owner = String(choices.agentOwner || "").trim();
   if (!isOwnerAddress(owner)) {
@@ -63,6 +70,7 @@ export function agentConfig(choices) {
     operator: owner,
     "ouroboros-operator-address": owner,
     "ouroboros-execution-device": "andock@1.0",
+    "ouroboros-space-tick": SPACE_TICK,
     ...ownerLimits(choices),
     "trusted-devices": trusted,
     "intelligence-pool-directory": "../intelligence-pool",
