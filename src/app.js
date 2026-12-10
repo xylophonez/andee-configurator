@@ -401,14 +401,14 @@ function boot() {
 const workerCount = () => Math.max(1, Math.min(32, parseInt(el("tunnel-workers").value, 10) || 8));
 
 /** One status pill per provider, as the wallet's node setup shows it: Checking,
- *  Not working, or its price once it works; then any discovery check that failed. */
+ *  Unavailable, or its price once it works; then any discovery check that failed. */
 function tunnelPills(peer, note) {
   const origin = tunnelOrigin(peer);
   const pills = [];
   if (origin) {
     const health = tunnelHealth.get(origin);
     const price = tunnelPrice(currentQuote(origin), workerCount());
-    if (health === "broken") pills.push(pill("Not working", "caution"));
+    if (health === "broken") pills.push(pill("Unavailable", "caution"));
     else if (!health || !price) pills.push(pill("Checking", "neutral"));
     else pills.push(pill(price.label, price.kind === "free" ? "positive" : price.kind === "paid" ? "active" : "caution", price.detail));
   }
@@ -497,10 +497,10 @@ function renderTunnelNote() {
   const paid = tunnelHealth.get(origin) === "works" && currentQuote(origin)?.kind === "paid";
   note.textContent = broken
     ? state.scanning
-      ? "This tunnel isn’t working. Scanning the network for other options…"
+      ? "This tunnel is unavailable. Scanning the network for other options…"
       : state.scanFailed
-        ? "This tunnel isn’t working and the search didn’t finish. Search again or enter a provider URL."
-        : "This tunnel isn’t working. Choose another."
+        ? "This tunnel is unavailable and the search didn’t finish. Search again or enter a provider URL."
+        : "This tunnel is unavailable. Choose another."
     : paid ? "Paid tunnel: top it up in your wallet when you connect this node." : "";
   note.hidden = !note.textContent;
 }
