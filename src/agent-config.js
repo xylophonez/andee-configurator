@@ -43,6 +43,15 @@ function ownerLimits(choices) {
  *  post reaches its space's members within 10 s. */
 export const SPACE_TICK = "10-second";
 
+/** ouroboros@1.0 runs its space and agent crons in memory (cron@1.0), so
+ *  a restart stops them and spaces stop delivering. push-all registers them
+ *  again at the current ticks; it is the only call that does. HyperBEAM runs
+ *  on.start hooks before it serves (hb_http_server new_server). Last, after
+ *  the tunnel connect, as in lapee sample-configs/andee-ouroboros-with-tunnel.json. */
+export const CRON_RESTORE_HOOK = Object.freeze({
+  device: "ouroboros@1.0", path: "push-all", method: "POST", hook: Object.freeze({ result: "ignore" }),
+});
+
 export function agentConfig(choices) {
   const owner = String(choices.agentOwner || "").trim();
   if (!isOwnerAddress(owner)) {

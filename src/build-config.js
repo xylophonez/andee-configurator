@@ -13,7 +13,7 @@ import {
   PROFILES,
   TUNNEL_TRUSTED,
 } from "./presets.js";
-import { agentConfig } from "./agent-config.js";
+import { agentConfig, CRON_RESTORE_HOOK } from "./agent-config.js";
 
 // AndEE's andee.json sets `on`, and HyperBEAM merges a node message over its
 // defaults shallowly (hb_http_server.erl), so a node gets no request hooks
@@ -266,6 +266,7 @@ function withAgent(config, choices) {
     ...config,
     ...agent,
     "trusted-devices": { ...config["trusted-devices"], ...agent["trusted-devices"] },
+    on: { ...config.on, start: [...(config.on?.start || []), structuredClone(CRON_RESTORE_HOOK)] },
   };
 }
 

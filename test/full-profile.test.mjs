@@ -21,7 +21,8 @@ test("Full is first and preserves the complete paid composition while adding the
   assert.equal(PROFILES[0].name, "Full");
   const config = buildConfig(choices);
   const paid = buildConfig({ layers: ["staked-bundler"], deployment, beneficiary: owner });
-  assert.deepEqual(config.on.start, paid.on.start);
+  assert.deepEqual(config.on.start.slice(0, -1), paid.on.start, "Full keeps the paid start hooks in order");
+  assert.deepEqual(config.on.start.at(-1), { device: "ouroboros@1.0", hook: { result: "ignore" }, method: "POST", path: "push-all" });
   assert.deepEqual(config.routes, paid.routes);
   assert.deepEqual(paid.on.request, config.on.request, "the tunnelled bundler gets Full's request protection");
   assert.equal(config["allow-rejected-peer-attestation"], undefined, "HyperBEAM defaults it to false");
