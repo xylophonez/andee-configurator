@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildConfig, strippedKeys } from "../src/build-config.js";
-import { AGENT_DEVICES, CAPABILITIES, PROFILES, TUNNELS, TUNNEL_IMPL, TUNNEL_PEER, TUNNEL_SPEC } from "../src/presets.js";
+import { AGENT_DEVICES, CAPABILITIES, PROFILES, TUNNEL_IMPL, TUNNEL_SPEC } from "../src/presets.js";
 import { publicConfigPreview } from "../src/provider-config.js";
+import { knownTunnelPeers } from "../src/tunnel-discovery.js";
 import { deployment, owner } from "./fixtures/full-deployment.mjs";
+
+const TUNNEL_PEER = JSON.parse(readFileSync(new URL("../deployment.json", import.meta.url), "utf8")).tunnel.peer;
+const KNOWN = knownTunnelPeers(JSON.parse(readFileSync(new URL("../known-tunnels.json", import.meta.url), "utf8")));
 
 const choices = { layers: ["full"], deployment, agentOwner: owner };
 
@@ -171,10 +175,10 @@ test("a selected tunnel provider still passes production validation", () => {
 
 test("choosing a known provider only changes Full's tunnel peer", () => {
   const selected = buildConfig({ ...choices, tunnelPeer: TUNNEL_PEER, tunnelImpl: TUNNEL_IMPL });
-  for (const tunnel of TUNNELS) {
-    const alternate = buildConfig({ ...choices, tunnelPeer: tunnel.peer, tunnelImpl: TUNNEL_IMPL });
+  for (const peer of KNOWN) {
+    const alternate = buildConfig({ ...choices, tunnelPeer: peer, tunnelImpl: TUNNEL_IMPL });
     const hook = alternate.on.start.find((entry) => entry.device === "tunnel@1.0");
-    assert.equal(hook.peer, tunnel.peer);
+    assert.equal(hook.peer, peer);
     hook.peer = TUNNEL_PEER;
     assert.deepEqual(selected, alternate);
   }

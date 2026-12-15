@@ -1,12 +1,11 @@
 import { buildConfig, capabilityById, normalizePeer, strippedKeys } from "./build-config.js";
 import {
   CAPABILITIES,
-  TUNNELS,
   TUNNEL_IMPL,
   ZONES,
 } from "./presets.js";
 import { initTheme } from "./theme.js";
-import { discoverTunnels, checkTunnelHealth, asTunnelEntry, readTunnelPricing, tunnelPrice, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
+import { discoverTunnels, checkTunnelHealth, asTunnelEntry, knownTunnelPeers, offersHint, readTunnelPricing, tunnelPrice, tunnelReviewKey, tunnelOrigin } from "./tunnel-discovery.js";
 import "./andee-phone.js";
 import { publicConfigPreview } from "./provider-config.js";
 import { OWNER_LIMIT_DEFAULT, walletOwnerFromHash } from "./agent-config.js";
@@ -15,23 +14,45 @@ const el = (id) => document.getElementById(id);
 const inAndee = () => window.AndeeBridge?.isAndee?.() === true;
 
 // What discovery found out about each router, keyed by peer: its live pin and
-// any check that failed. Built-in entries carry no description of their own --
-// a bootstrap router is not a router we know more about, only one we can reach
+// any check that failed. Known entries carry no description of their own --
+// a known router is not a router we know more about, only one we can check
 // before discovery has run.
 const liveTunnels = new Map();
 
-// Routers found on the network, kept beside the built-in list rather than
+// Hints: the routers known-tunnels.json lists, plus the release default when the
+// list doesn't name it. Each is health-checked and shown only once it works
+// (offersHint); none is trusted for being listed.
+let knownTunnels = [];
+const hintEntry = (peer) => {
+  const host = peer.replace(/^https?:\/\//, "");
+  return { id: `known:${host}`, name: host, peer };
+};
+
+// Routers found on the network, kept beside the known list rather than
 // replacing it: discovery needs a gateway and a working connection, and the
 // picker has to stay usable without either.
 let discoveredTunnels = [];
 const allTunnels = () => {
-  const builtins = TUNNELS.map((tunnel) => {
+  const known = knownTunnels.map((tunnel) => {
     const live = liveTunnels.get(tunnel.peer.replace(/\/+$/, ""));
-    // A live pin supersedes the bootstrap value; routers repin without notice.
-    return live ? { ...tunnel, impl: live.impl ?? tunnel.impl, note: live.note } : tunnel;
+    return live ? { ...tunnel, impl: live.impl, note: live.note } : tunnel;
   });
-  return [...builtins, ...discoveredTunnels];
+  return [...known, ...discoveredTunnels];
 };
+
+/** The list the page carries (inlined at build), else the file beside it. */
+async function loadKnownTunnels() {
+  let value;
+  try {
+    const embedded = el("known-tunnels");
+    if (embedded) value = JSON.parse(embedded.textContent);
+    else {
+      const response = await fetch("./known-tunnels.json", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+      if (response.ok) value = await response.json();
+    }
+  } catch { /* No hints: discovery still runs. */ }
+  knownTunnels = knownTunnelPeers(value).map(hintEntry);
+}
 const findTunnel = (id) => allTunnels().find((tunnel) => tunnel.id === id);
 const findTunnelByPeer = (peer) => {
   const wanted = String(peer ?? "").trim().replace(/\/+$/, "");
@@ -391,11 +412,16 @@ function boot() {
   el("max-agents").value = String(OWNER_LIMIT_DEFAULT);
   el("max-spaces").value = String(OWNER_LIMIT_DEFAULT);
   showWalletOwner(walletOwnerFromHash(location.hash));
-  selectTunnel(TUNNELS[0]?.id ?? "custom");
   renderZoneOptions();
   bindEvents();
   applyLayers();
-  loadDeployment();
+  // Hints first, so the release default joins them and every one is checked at
+  // once; discovery runs beside them so the list is never the only candidate.
+  loadKnownTunnels().then(loadDeployment).then(() => {
+    // No release default to select: the list still renders, with the URL field.
+    if (state.tunnelId === "custom") selectTunnel("custom");
+    if (!state.scanned && !state.scanning) runTunnelDiscovery();
+  });
 }
 
 const workerCount = () => Math.max(1, Math.min(32, parseInt(el("tunnel-workers").value, 10) || 8));
@@ -428,7 +454,11 @@ function renderTunnelList() {
   const list = el("tunnel-options");
   const focused = document.activeElement?.closest?.("#tunnel-options [data-tunnel]")?.dataset.tunnel;
   list.replaceChildren();
-  const choices = [...allTunnels(), { id: "custom", name: "Enter a provider URL", peer: el("tunnel-peer").value }];
+  const chosen = el("tunnel-peer").value;
+  // Discovered routers answered their probe; hints show only once their check passes.
+  const offered = allTunnels().filter((tunnel) => tunnel.discovered ||
+    offersHint(tunnel.peer, tunnelHealth.get(tunnelOrigin(tunnel.peer)), state.tunnelId === "custom" ? "" : chosen));
+  const choices = [...offered, { id: "custom", name: "Enter a provider URL", peer: chosen }];
   for (const tunnel of choices) {
     const item = document.createElement("li");
     const button = document.createElement("button");
@@ -543,7 +573,7 @@ async function runTunnelDiscovery() {
     const { tunnels } = await discoverTunnels({ timeoutMs: 8000 });
     // A built-in provider that also turns up in discovery keeps its own entry,
     // with any failed check from the scan.
-    const known = new Set(TUNNELS.map((tunnel) => tunnel.peer.replace(/\/+$/, "")));
+    const known = new Set(knownTunnels.map((tunnel) => tunnel.peer.replace(/\/+$/, "")));
     for (const tunnel of tunnels) liveTunnels.set(tunnel.peer, asTunnelEntry(tunnel));
     discoveredTunnels = tunnels
       .filter((tunnel) => !known.has(tunnel.peer))
@@ -851,9 +881,9 @@ async function loadDeployment() {
     // before enabling a download.
     state.deployment = deployment;
     if (!state.tunnelEdited) {
-      const release = findTunnelByPeer(peer.origin);
-      if (!release) el("tunnel-peer").value = peer.origin;
-      selectTunnel(release?.id ?? "custom");
+      // The release default is one more hint: checked like the rest, shown while selected.
+      if (!findTunnelByPeer(peer.origin)) knownTunnels = [hintEntry(peer.origin), ...knownTunnels];
+      selectTunnel(findTunnelByPeer(peer.origin).id);
     }
     el("deployment-status").textContent = deployment.mode === "unavailable"
       ? "This package release is not available yet. Configuration can be saved once it is ready."

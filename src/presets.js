@@ -7,12 +7,12 @@
 // deliberately absent — the store strips them and restores the measured base
 // values, so offering them here would only mislead.
 
-// Known routers bootstrap the picker before discovery runs, with no network
-// and on a first load. Only routers verified to serve new nodes belong here;
-// discovery and the provider URL field still reach any other provider.
+// Known routers live in known-tunnels.json, as hints the picker health-checks
+// before it shows any (tunnel-discovery.js knownTunnelPeers, offersHint). The
+// release default lives in deployment.json.
 //
-// Deliberately no `note`. A hard-coded sentence about somebody else's tunnel is
-// a claim we cannot keep true: it describes behaviour that changes without us
+// A router carries no `note`. A hard-coded sentence about somebody else's tunnel
+// is a claim we cannot keep true: it describes behaviour that changes without us
 // hearing about it, and it is shown to users as fact. Everything a router says
 // about itself -- price, how many nodes trust it, which implementation it pins
 // -- is read from the router when it is probed.
@@ -22,30 +22,9 @@
 // choose the implementation installed on the phone. Explicit operator pins
 // remain available through the advanced field.
 export const TUNNEL_SPEC = "Ob7UmDPimCL2Q1yi8yfH0QbUHUE8-CaGGlDuK-1gvDg";
-export const TUNNELS = [
-  {
-    id: "iloveao",
-    name: "iloveao.online",
-    peer: "https://iloveao.online",
-    impl: "RCjwoka8MA2YFHzGAShIHw5bMaOd7zbBrZEb_zeBvM4",
-  },
-];
-
-export const TUNNEL_PEER = TUNNELS[0].peer;
 
 // The release implementation. Empty in the advanced field keeps the platform preload's own.
-export const TUNNEL_IMPL = TUNNELS[0].impl;
-
-export function tunnelById(id) {
-  return TUNNELS.find((tunnel) => tunnel.id === id);
-}
-
-/** The known router serving `peer`, if any — used to keep the picker honest
- *  when someone types or pastes a URL directly. */
-export function tunnelByPeer(peer) {
-  const wanted = String(peer ?? "").trim().replace(/\/+$/, "");
-  return TUNNELS.find((tunnel) => tunnel.peer.replace(/\/+$/, "") === wanted);
-}
+export const TUNNEL_IMPL = "RCjwoka8MA2YFHzGAShIHw5bMaOd7zbBrZEb_zeBvM4";
 
 // No AndEE-admitting public zone has been verified for this RC4 composition.
 // Zone selection for staked bundlers belongs to the staking flow.

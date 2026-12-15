@@ -41,3 +41,12 @@ test("the page carries no middle dots and no lines nothing acts on", async () =>
     assert.ok(!page.includes(line) && !app.includes(line), line);
   }
 });
+
+test("known tunnels are hints: checked before shown, never the only candidate", async () => {
+  // Hints render through offersHint; discovered routers answered their own probe.
+  assert.match(app, /tunnel\.discovered \|\|\s*offersHint\(/);
+  // Discovery runs at load, beside the hints, not only when they all fail.
+  assert.match(app, /loadKnownTunnels\(\)\.then\(loadDeployment\)\.then\(\(\) => \{[\s\S]*?runTunnelDiscovery\(\)/);
+  const { ASSETS } = await import("../build.mjs");
+  assert.ok(ASSETS.some(([path]) => path === "known-tunnels.json"), "published beside deployment.json for the wallet");
+});

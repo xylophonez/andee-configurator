@@ -1,0 +1,8 @@
+{
+  "about": "Hints that spare a new setup from waiting on discovery. Each tunnel is offered only after it passes a health check, and discovery still runs. The release default stays in deployment.json.",
+  "tunnels": [
+    "https://iloveao.online",
+    "https://freetunnel.mystical.computer",
+    "https://tunnel.mystical.computer"
+  ]
+}

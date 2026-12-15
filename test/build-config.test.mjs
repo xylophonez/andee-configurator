@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildConfig, normalizePeer, strippedKeys, RESERVED_BOOT_KEYS } from "../src/build-config.js";
-import { TUNNELS, TUNNEL_IMPL, TUNNEL_PEER, TUNNEL_SPEC, ZONES, tunnelById, tunnelByPeer } from "../src/presets.js";
+import { TUNNEL_IMPL, TUNNEL_SPEC, ZONES } from "../src/presets.js";
+import { readFileSync } from "node:fs";
+import { knownTunnelPeers } from "../src/tunnel-discovery.js";
+
+const deploymentFile = JSON.parse(readFileSync(new URL("../deployment.json", import.meta.url), "utf8"));
+const KNOWN = knownTunnelPeers(JSON.parse(readFileSync(new URL("../known-tunnels.json", import.meta.url), "utf8")));
+const TUNNEL_PEER = deploymentFile.tunnel.peer;
 
 import { deployment, owner } from "./fixtures/full-deployment.mjs";
 
@@ -230,42 +236,30 @@ test("a zone layer may host without forcing public access", () => {
   assert.equal(config["trusted-devices"], undefined);
 });
 
-test("iloveao.online is the only built-in tunnel and uses the release tunnel package", () => {
+test("iloveao.online stays the release default; the known list adds hints beside it", () => {
   assert.equal(TUNNEL_PEER, "https://iloveao.online");
-  assert.deepEqual(TUNNELS.map((tunnel) => tunnel.peer), ["https://iloveao.online"]);
-  assert.equal(tunnelById("mystical"), undefined);
-  assert.equal(tunnelById("smoke"), undefined);
+  assert.deepEqual(KNOWN, [
+    "https://iloveao.online",
+    "https://freetunnel.mystical.computer",
+    "https://tunnel.mystical.computer",
+  ]);
   assert.equal(TUNNEL_SPEC, "Ob7UmDPimCL2Q1yi8yfH0QbUHUE8-CaGGlDuK-1gvDg");
   assert.equal(TUNNEL_IMPL, "RCjwoka8MA2YFHzGAShIHw5bMaOd7zbBrZEb_zeBvM4");
-  assert.equal(TUNNELS[0].impl, TUNNEL_IMPL);
 });
 
-test("no router carries a hard-coded description", () => {
-  // Routers are discovered and describe themselves when probed. A sentence
-  // written here about someone else's tunnel is a claim we cannot keep true,
-  // and it is shown to users as fact -- so the list must not carry one, and a
-  // future entry must not quietly reintroduce it.
-  for (const tunnel of TUNNELS) {
-    assert.equal(tunnel.note, undefined, `${tunnel.id} must not hard-code a note`);
-    assert.equal(tunnel.blurb, undefined, `${tunnel.id} must not hard-code a blurb`);
+test("known tunnels are bare addresses: no description, price or pin", () => {
+  // Routers describe themselves when probed. A sentence written here about
+  // someone else's tunnel is a claim we cannot keep true.
+  const file = JSON.parse(readFileSync(new URL("../known-tunnels.json", import.meta.url), "utf8"));
+  for (const entry of file.tunnels) assert.equal(typeof entry, "string", JSON.stringify(entry));
+});
+
+test("selecting a known tunnel pins the release tunnel package", () => {
+  for (const peer of KNOWN) {
+    const config = buildConfig({ layers: ["tunnel"], tunnelPeer: peer, tunnelImpl: TUNNEL_IMPL });
+    assert.equal(config.on.start.find((entry) => entry.device === "tunnel@1.0").peer, peer);
+    assert.equal(config["trusted-devices"]["tunnel@1.0"], TUNNEL_IMPL);
   }
-});
-
-test("selecting a built-in tunnel pins the release tunnel package", () => {
-  for (const tunnel of TUNNELS) {
-    const config = buildConfig({ layers: ["tunnel"], tunnelPeer: tunnel.peer, tunnelImpl: tunnel.impl });
-    assert.equal(config.on.start.find((entry) => entry.device === "tunnel@1.0").peer, tunnel.peer);
-    assert.equal(config["trusted-devices"]["tunnel@1.0"], tunnel.impl);
-  }
-});
-
-test("tunnelByPeer matches known routers regardless of trailing slash", () => {
-  const first = TUNNELS[0];
-  assert.equal(tunnelByPeer(first.peer)?.id, first.id);
-  assert.equal(tunnelByPeer(`${first.peer}/`)?.id, first.id);
-  assert.equal(tunnelByPeer("  " + first.peer + "  ")?.id, first.id);
-  assert.equal(tunnelByPeer("https://not-a-known-router.example"), undefined);
-  assert.equal(tunnelByPeer(""), undefined);
 });
 
 test("a hand-typed router without a scheme still produces a dialable peer", () => {
