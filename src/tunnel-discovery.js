@@ -364,8 +364,29 @@ export async function discoverTunnels({
   };
 }
 
-/** Shape a discovered router like a `presets.js` TUNNELS entry so the picker
- *  can render discovered and built-in routers through one code path. */
+/** The tunnels known-tunnels.json lists, as HTTPS origins, each once. Anything
+ *  else in the file is ignored.
+ *
+ *  The list is a hint, never the source of truth: it only spares a cold setup
+ *  from waiting on the location registry. Every entry is health-checked before
+ *  it is offered (see offersHint), and discovery runs beside it, so a tunnel the
+ *  list doesn't name is still found and a listed one that died is not shown.
+ *  The wallet's node setup reads the same file from the same release. */
+export function knownTunnelPeers(value) {
+  const list = Array.isArray(value?.tunnels) ? value.tunnels : [];
+  return [...new Set(list.map((entry) => tunnelOrigin(typeof entry === "string" ? entry : "")).filter(Boolean))];
+}
+
+/** Whether to offer a tunnel nobody has checked yet: a known one, or the
+ *  release default. Only once its health check says it works, or while it is
+ *  the one selected (so the picker never hides the user's own choice). */
+export function offersHint(peer, health, selected) {
+  const origin = tunnelOrigin(peer);
+  return Boolean(origin) && (health === "works" || origin === tunnelOrigin(selected ?? ""));
+}
+
+/** Shape a discovered router like a known-tunnel entry so the picker can
+ *  render discovered and known routers through one code path. */
 export function asTunnelEntry(tunnel) {
   const host = tunnel.peer.replace(/^https?:\/\//, "");
   const warnings = [];

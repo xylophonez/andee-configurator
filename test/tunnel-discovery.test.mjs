@@ -523,3 +523,26 @@ test("a broker that lists a 40-key message out of order does not work", async ()
   assert.equal(await check(async () => { throw new TypeError("offline"); }), "broken");
   assert.equal(await checkTunnelHealth("http://broker.example", { fetcher: answer(keys) }), "broken");
 });
+
+test("known tunnels are read as HTTPS origins, each once; anything else is dropped", async () => {
+  const { knownTunnelPeers } = await import("../src/tunnel-discovery.js");
+  assert.deepEqual(knownTunnelPeers({ tunnels: [
+    "https://a.example", "https://a.example/", "http://plain.example", "https://b.example/path",
+    "https://user:pw@c.example", 7, { peer: "https://d.example" }, "not a url", "https://e.example",
+  ] }), ["https://a.example", "https://e.example"]);
+  for (const value of [undefined, null, {}, { tunnels: "https://a.example" }, []]) {
+    assert.deepEqual(knownTunnelPeers(value), [], JSON.stringify(value));
+  }
+});
+
+test("a hint is offered only once it works, or while it is the selected one", async () => {
+  const { offersHint } = await import("../src/tunnel-discovery.js");
+  const peer = "https://a.example";
+  assert.equal(offersHint(peer, "works", ""), true);
+  assert.equal(offersHint(peer, undefined, ""), false, "still being checked");
+  assert.equal(offersHint(peer, "broken", ""), false);
+  assert.equal(offersHint(peer, "broken", "https://other.example"), false);
+  assert.equal(offersHint(peer, "broken", "https://a.example/"), true, "the user's own choice stays visible");
+  assert.equal(offersHint(peer, undefined, peer), true);
+  assert.equal(offersHint("http://a.example", "works", ""), false);
+});
