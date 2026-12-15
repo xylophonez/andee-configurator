@@ -43,6 +43,9 @@ function unroutable(url) {
   if (parsed.port === "0") return true;
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (TEST_HOSTS.has(host)) return true;
+  // Reserved names that never resolve (RFC 2606, RFC 6761). Test suites
+  // publish thousands of `<hash>.example` records.
+  if (/\.(example|invalid|test)$/.test(host)) return true;
   if (host === "localhost" || host.endsWith(".localhost")) return true;
   if (host.endsWith(".local") || host.endsWith(".internal")) return true;
   // Public providers use DNS names. Exclude IP literals in IPv6 form until a

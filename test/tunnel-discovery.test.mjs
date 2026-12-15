@@ -65,13 +65,13 @@ function withFetch(routes, run) {
 test("location records are deduplicated by url", async () => {
   await withFetch(
     { "/graphql": graphqlReply([
-        { url: "https://a.example" },
-        { url: "https://a.example/" },
-        { url: "https://b.example" },
+        { url: "https://a.example.com" },
+        { url: "https://a.example.com/" },
+        { url: "https://b.example.com" },
       ]) },
     async () => {
       const records = await locationRecords({});
-      assert.deepEqual(records.map((r) => r.url), ["https://a.example", "https://b.example"]);
+      assert.deepEqual(records.map((r) => r.url), ["https://a.example.com", "https://b.example.com"]);
     },
   );
 });
@@ -92,7 +92,7 @@ test("location crawl follows cursors and stops at the page bound", async () => {
   let calls = 0;
   const edge = (id, cursor) => ({ cursor, node: {
     id, owner: { address: id }, block: { timestamp: Math.floor(Date.now() / 1000) },
-    tags: [{ name: "type", value: "location" }, { name: "url", value: `https://${id}.example` }],
+    tags: [{ name: "type", value: "location" }, { name: "url", value: `https://${id}.example.com` }],
   } });
   await withFetch({ "/graphql": (_url, init) => {
     calls++;
@@ -134,14 +134,14 @@ test("a registry failure is not reported as an empty registry", async () => {
 test("current location records supersede legacy records for the same url", async () => {
   await withFetch(
     { "/graphql": graphqlReply([
-        { url: "https://a.example", id: "legacy", published: 1000 },
-        { url: "https://a.example/", id: "current", published: 2000, schema: "current" },
-        { url: "https://b.example", id: "other", schema: "current" },
+        { url: "https://a.example.com", id: "legacy", published: 1000 },
+        { url: "https://a.example.com/", id: "current", published: 2000, schema: "current" },
+        { url: "https://b.example.com", id: "other", schema: "current" },
       ]) },
     async () => {
       const records = await locationRecords({});
-      assert.deepEqual(records.map((r) => r.url), ["https://b.example", "https://a.example"]);
-      assert.equal(records.find((record) => record.url === "https://a.example").record, "current");
+      assert.deepEqual(records.map((r) => r.url), ["https://b.example.com", "https://a.example.com"]);
+      assert.equal(records.find((record) => record.url === "https://a.example.com").record, "current");
     },
   );
 });
@@ -151,11 +151,11 @@ test("records without an http(s) url are discarded", async () => {
     { "/graphql": graphqlReply([
         { url: "ao-su:9000" },
         { url: "" },
-        { url: "https://good.example" },
+        { url: "https://good.example.com" },
       ]) },
     async () => {
       const records = await locationRecords({});
-      assert.deepEqual(records.map((r) => r.url), ["https://good.example"]);
+      assert.deepEqual(records.map((r) => r.url), ["https://good.example.com"]);
     },
   );
 });
@@ -164,7 +164,7 @@ test("a node that does not answer the tunnel status is not a router", async () =
   await withFetch(
     {},
     async () => {
-      assert.equal(await probeTunnel("https://not-a-tunnel.example"), null);
+      assert.equal(await probeTunnel("https://not-a-tunnel.example.com"), null);
     },
   );
 });
@@ -198,8 +198,8 @@ test("a provider's numbered request-hook links are materialized on the same node
       },
     },
     async () => {
-      const probe = await probeTunnel("https://linked-router.example");
-      assert.equal(probe.peer, "https://linked-router.example");
+      const probe = await probeTunnel("https://linked-router.example.com");
+      assert.equal(probe.peer, "https://linked-router.example.com");
       assert.equal(probe.registrations, 1);
     },
   );
@@ -214,7 +214,7 @@ test("a numbered client hook does not make a tunneled phone a provider", async (
       "/~meta@1.0/info/on/request/1": { device: "tunnel@1.0", path: "connect", status: 200 },
       "/~meta@1.0/info/on/request": { "1+link": "opaque-client-hook", status: 200 },
     },
-    async () => assert.equal(await probeTunnel("https://linked-client.example"), null),
+    async () => assert.equal(await probeTunnel("https://linked-client.example.com"), null),
   );
 });
 
@@ -227,9 +227,9 @@ test("a new router with no registrations keeps its listing when its request hook
       ],
     },
     async () => {
-      const probe = await probeTunnel("https://new-router.example");
+      const probe = await probeTunnel("https://new-router.example.com");
       assert.equal(probe.registrations, 0);
-      assert.equal(probe.peer, "https://new-router.example");
+      assert.equal(probe.peer, "https://new-router.example.com");
     },
   );
 });
@@ -240,7 +240,7 @@ test("a status response without a tunnel request hook is not provider evidence",
       "/~tunnel@1.0/status": { "open-registrations": 99, status: 200 },
       "/~meta@1.0/info/on/request": { device: "manifest@1.0", status: 200 },
     },
-    async () => assert.equal(await probeTunnel("https://not-a-router.example"), null),
+    async () => assert.equal(await probeTunnel("https://not-a-router.example.com"), null),
   );
 });
 
@@ -252,8 +252,8 @@ test("a router reports its live pin and registration count, and no price", async
       "/~meta@1.0/info/trusted-devices/tunnel%401.0": "PINPINPIN\n",
     },
     async () => {
-      const probe = await probeTunnel("https://router.example/");
-      assert.equal(probe.peer, "https://router.example");
+      const probe = await probeTunnel("https://router.example.com/");
+      assert.equal(probe.peer, "https://router.example.com");
       assert.equal(probe.impl, "PINPINPIN");
       assert.equal(probe.registrations, 16);
       assert.ok(!("free" in probe) && !("rates" in probe), "tunnels carry no price");
@@ -271,7 +271,7 @@ test("an unreadable pin is reported as unknown, not guessed", async () => {
       "/~meta@1.0/info/trusted-devices": "throw",
     },
     async () => {
-      const probe = await probeTunnel("https://noping.example");
+      const probe = await probeTunnel("https://noping.example.com");
       assert.equal(probe.impl, null);
       assert.doesNotMatch(asTunnelEntry(probe).note, /implementation pin unavailable/);
     },
@@ -280,12 +280,12 @@ test("an unreadable pin is reported as unknown, not guessed", async () => {
 
 test("a discovered router is shaped like a built-in one", () => {
   const entry = asTunnelEntry({
-    peer: "https://x.example", impl: "PIN", registrations: 1,
+    peer: "https://x.example.com", impl: "PIN", registrations: 1,
   });
   for (const key of ["id", "name", "peer", "impl", "registrations", "note"]) {
     assert.ok(key in entry, `missing ${key}`);
   }
-  assert.equal(entry.name, "x.example");
+  assert.equal(entry.name, "x.example.com");
   assert.equal(entry.discovered, true);
   assert.equal(entry.registrations, 1);
   assert.ok(!("free" in entry), "tunnels carry no price");
@@ -293,7 +293,7 @@ test("a discovered router is shaped like a built-in one", () => {
   // No measurement runs, so none is listed as a failed check; verified stays false.
   assert.equal(entry.note, "");
   assert.equal(entry.verified, false);
-  const stale = asTunnelEntry({ peer: "https://y.example", identityMatch: false, expired: true });
+  const stale = asTunnelEntry({ peer: "https://y.example.com", identityMatch: false, expired: true });
   assert.equal(stale.note, "record signed by another address, record expired");
 });
 
@@ -302,15 +302,15 @@ test("hosts nobody else can reach are discarded", async () => {
     "http://localhost:8734", "http://127.0.0.1:9000", "http://10.1.2.3:8734",
     "http://192.168.1.185:8734", "http://172.20.0.5:8734", "http://169.254.1.1:8734",
     "http://ao-su:9000", "https://box.local:8734", "https://100.64.1.2",
-    "https://user:pass@public.example", "http://[fd00::1]",
+    "https://user:pass@public.example.com", "http://[fd00::1]",
     "https://hyperbeam-test-ignore.com", "https://HyperBEAM-Test-Ignore.com/",
-    "https://public.example:0",
+    "https://public.example.com:0", "https://abc123.example", "https://x.invalid", "https://t.test",
   ];
   await withFetch(
-    { "/graphql": graphqlReply([...junk.map((url) => ({ url })), { url: "https://real.example" }]) },
+    { "/graphql": graphqlReply([...junk.map((url) => ({ url })), { url: "https://real.example.com" }]) },
     async () => {
       const records = await locationRecords({});
-      assert.deepEqual(records.map((r) => r.url), ["https://real.example"]);
+      assert.deepEqual(records.map((r) => r.url), ["https://real.example.com"]);
     },
   );
 });
@@ -318,8 +318,8 @@ test("hosts nobody else can reach are discarded", async () => {
 test("a republished record supersedes the node's older one", async () => {
   await withFetch(
     { "/graphql": graphqlReply([
-        { url: "https://a.example", id: "old", published: 1000 },
-        { url: "https://a.example", id: "new", published: 2000 },
+        { url: "https://a.example.com", id: "old", published: 1000 },
+        { url: "https://a.example.com", id: "new", published: 2000 },
       ]) },
     async () => {
       const records = await locationRecords({});
@@ -331,12 +331,12 @@ test("a republished record supersedes the node's older one", async () => {
 
 test("a higher nonce wins even when GraphQL timestamps arrive out of order", async () => {
   await withFetch({ "/graphql": graphqlReply([
-    { url: "https://new.example", address: "NODE", id: "new", nonce: 9, published: 1000 },
-    { url: "https://old.example", address: "NODE", id: "old", nonce: 8, published: 2000 },
+    { url: "https://new.example.com", address: "NODE", id: "new", nonce: 9, published: 1000 },
+    { url: "https://old.example.com", address: "NODE", id: "old", nonce: 8, published: 2000 },
   ]) }, async () => {
     const records = await locationRecords({});
     assert.equal(records.length, 1);
-    assert.equal(records[0].url, "https://new.example");
+    assert.equal(records[0].url, "https://new.example.com");
   });
 });
 
@@ -344,7 +344,7 @@ test("a lapsed record is flagged, not dropped", async () => {
   // Almost every record in the live registry has lapsed while its URL still
   // serves, so expiry must not be a filter or discovery returns nothing.
   await withFetch(
-    { "/graphql": graphqlReply([{ url: "https://old.example", published: 1000, ttl: 3600000 }]) },
+    { "/graphql": graphqlReply([{ url: "https://old.example.com", published: 1000, ttl: 3600000 }]) },
     async () => {
       const records = await locationRecords({});
       assert.equal(records.length, 1);
@@ -356,7 +356,7 @@ test("a lapsed record is flagged, not dropped", async () => {
 test("matching the signer proves no measurement verdict", async () => {
   await withFetch(
     {
-      "/graphql": graphqlReply([{ url: "https://honest.example", address: "NODEADDR" }]),
+      "/graphql": graphqlReply([{ url: "https://honest.example.com", address: "NODEADDR" }]),
       "/~tunnel@1.0/status": { "open-registrations": 2, status: 200 },
       "/~meta@1.0/info/on/request": routerHook,
       "/~meta@1.0/info/address": "NODEADDR",
@@ -377,7 +377,7 @@ test("a record claiming someone else's node is marked unverified", async () => {
   // tunnel -- but the signer is not the node serving it.
   await withFetch(
     {
-      "/graphql": graphqlReply([{ url: "https://real-tunnel.example", address: "IMPOSTOR" }]),
+      "/graphql": graphqlReply([{ url: "https://real-tunnel.example.com", address: "IMPOSTOR" }]),
       "/~tunnel@1.0/status": { "open-registrations": 9, status: 200 },
       "/~meta@1.0/info/on/request": routerHook,
       "/~meta@1.0/info/address": "THE-REAL-NODE",
@@ -395,8 +395,8 @@ test("a record claiming someone else's node is marked unverified", async () => {
 test("a competing URL claim cannot displace the real node's listing", async () => {
   await withFetch({
     "/graphql": graphqlReply([
-      { url: "https://provider.example", address: "REAL", id: "real", published: 1000 },
-      { url: "https://provider.example", address: "IMPOSTOR", id: "fake", published: 2000 },
+      { url: "https://provider.example.com", address: "REAL", id: "real", published: 1000 },
+      { url: "https://provider.example.com", address: "IMPOSTOR", id: "fake", published: 2000 },
     ]),
     "/~tunnel@1.0/status": { "open-registrations": 2 },
     "/~meta@1.0/info/on/request": routerHook,
@@ -414,12 +414,12 @@ test("a competing URL claim cannot displace the real node's listing", async () =
 test("a bounded probe reports that the provider list is incomplete", async () => {
   await withFetch({
     "/graphql": graphqlReply([
-      { url: "https://one.example", address: "ONE", published: 2000 },
-      { url: "https://two.example", address: "TWO", published: 1000 },
+      { url: "https://one.example.com", address: "ONE", published: 2000 },
+      { url: "https://two.example.com", address: "TWO", published: 1000 },
     ]),
     "/~tunnel@1.0/status": { "open-registrations": 1 },
     "/~meta@1.0/info/on/request": routerHook,
-    "one.example/~meta@1.0/info/address": "ONE",
+    "one.example.com/~meta@1.0/info/address": "ONE",
   }, async () => {
     const result = await discoverTunnels({ maxProbes: 1 });
     assert.equal(result.candidates, 2);
@@ -432,19 +432,19 @@ test("matching location identities sort above mismatches", async () => {
   await withFetch(
     {
       "/graphql": graphqlReply([
-        { url: "https://busy-fake.example", address: "IMPOSTOR" },
-        { url: "https://quiet-real.example", address: "REAL" },
+        { url: "https://busy-fake.example.com", address: "IMPOSTOR" },
+        { url: "https://quiet-real.example.com", address: "REAL" },
       ]),
-      "busy-fake.example/~tunnel@1.0/status": { "open-registrations": 99, status: 200 },
-      "quiet-real.example/~tunnel@1.0/status": { "open-registrations": 1, status: 200 },
+      "busy-fake.example.com/~tunnel@1.0/status": { "open-registrations": 99, status: 200 },
+      "quiet-real.example.com/~tunnel@1.0/status": { "open-registrations": 1, status: 200 },
       "/~meta@1.0/info/on/request": routerHook,
-      "busy-fake.example/~meta@1.0/info/address": "SOMEONE-ELSE",
-      "quiet-real.example/~meta@1.0/info/address": "REAL",
+      "busy-fake.example.com/~meta@1.0/info/address": "SOMEONE-ELSE",
+      "quiet-real.example.com/~meta@1.0/info/address": "REAL",
     },
     async () => {
       const { tunnels } = await discoverTunnels({ concurrency: 1 });
       // Busiest would put the impostor first; verification must outrank it.
-      assert.equal(tunnels[0].peer, "https://quiet-real.example");
+      assert.equal(tunnels[0].peer, "https://quiet-real.example.com");
       assert.equal(tunnels[0].identityMatch, true);
     },
   );
@@ -492,7 +492,7 @@ test("cancellation between initial probes and linked hooks starts no further req
       return "NODE";
     },
   }, async () => {
-    assert.equal(await probeTunnel("https://provider.example", { signal: controller.signal }), null);
+    assert.equal(await probeTunnel("https://provider.example.com", { signal: controller.signal }), null);
     assert.equal(linkedRequests, 0);
   });
 });
@@ -502,7 +502,7 @@ test("an already cancelled probe does not start any scalar or JSON requests", as
   controller.abort();
   let requests = 0;
   await withFetch({ "/": () => { requests++; return {}; } }, async () => {
-    assert.equal(await probeTunnel("https://provider.example", { signal: controller.signal }), null);
+    assert.equal(await probeTunnel("https://provider.example.com", { signal: controller.signal }), null);
     assert.equal(requests, 0);
   });
 });
@@ -511,10 +511,10 @@ test("a broker that lists a 40-key message out of order does not work", async ()
   const { checkTunnelHealth } = await import("../src/tunnel-discovery.js");
   const keys = Array.from({ length: 40 }, (_, i) => "k" + String(i + 1).padStart(2, "0"));
   const answer = (body, status = 200) => async (url) => {
-    assert.match(url, /^https:\/\/broker\.example\/~message@1\.0\/keys\?k01=1&k02=1/);
+    assert.match(url, /^https:\/\/broker\.example\.com\/~message@1\.0\/keys\?k01=1&k02=1/);
     return status === 200 ? Response.json(body) : new Response(null, { status });
   };
-  const check = (fetcher) => checkTunnelHealth("https://broker.example", { fetcher });
+  const check = (fetcher) => checkTunnelHealth("https://broker.example.com", { fetcher });
   assert.equal(await check(answer(keys)), "works");
   // HyperBEAM renders a list as a map numbered from 1, with its own keys beside it.
   assert.equal(await check(answer({ body: { ...Object.fromEntries(keys.map((k, i) => [String(i + 1), k])), status: 200 } })), "works");
@@ -523,7 +523,7 @@ test("a broker that lists a 40-key message out of order does not work", async ()
   assert.equal(await check(answer(keys.slice(1))), "broken");
   assert.equal(await check(answer(null, 404)), "broken");
   assert.equal(await check(async () => { throw new TypeError("offline"); }), "broken");
-  assert.equal(await checkTunnelHealth("http://broker.example", { fetcher: answer(keys) }), "broken");
+  assert.equal(await checkTunnelHealth("http://broker.example.com", { fetcher: answer(keys) }), "broken");
 });
 
 test("known tunnels are read as HTTPS origins, each once; anything else is dropped", async () => {
