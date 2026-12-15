@@ -25,6 +25,12 @@ function locationQuery(active, cursors, limit) {
 // -- because a node with no location-url builds one from node_host and port,
 // which default to localhost. They are published permanently and in good faith;
 // they are still noise.
+//
+// HyperBEAM's own location tests (dev_location.erl) sign a record for
+// hyperbeam-test-ignore.com with a fresh key on every run. Thousands exist and
+// the host does not resolve, so they would fill every probe slot.
+const TEST_HOSTS = new Set(["hyperbeam-test-ignore.com"]);
+
 function unroutable(url) {
   let parsed;
   try {
@@ -34,7 +40,9 @@ function unroutable(url) {
   }
   if (!["http:", "https:"].includes(parsed.protocol)) return true;
   if (parsed.username || parsed.password) return true;
+  if (parsed.port === "0") return true;
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (TEST_HOSTS.has(host)) return true;
   if (host === "localhost" || host.endsWith(".localhost")) return true;
   if (host.endsWith(".local") || host.endsWith(".internal")) return true;
   // Public providers use DNS names. Exclude IP literals in IPv6 form until a

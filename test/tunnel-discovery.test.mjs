@@ -303,6 +303,8 @@ test("hosts nobody else can reach are discarded", async () => {
     "http://192.168.1.185:8734", "http://172.20.0.5:8734", "http://169.254.1.1:8734",
     "http://ao-su:9000", "https://box.local:8734", "https://100.64.1.2",
     "https://user:pass@public.example", "http://[fd00::1]",
+    "https://hyperbeam-test-ignore.com", "https://HyperBEAM-Test-Ignore.com/",
+    "https://public.example:0",
   ];
   await withFetch(
     { "/graphql": graphqlReply([...junk.map((url) => ({ url })), { url: "https://real.example" }]) },
