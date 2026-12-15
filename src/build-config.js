@@ -143,7 +143,8 @@ function composeConfig(choices) {
         method: "POST",
         path: "connect",
         peer,
-        workers: clampInt(choices.tunnelWorkers, 1, 32, 3),
+        // Same default as Full and this page: a cold chat's parallel reads queue behind 3.
+        workers: clampInt(choices.tunnelWorkers, 1, 32, 8),
         hook: { result: "ignore" },
       });
       Object.assign(trusted, TUNNEL_TRUSTED);

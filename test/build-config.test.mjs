@@ -147,6 +147,11 @@ test("worker count and item count are clamped to sane bounds", () => {
   assert.equal(buildConfig({ ...base, profile: "bundler", maxItems: "0" })["bundler-max-items"], 1);
 });
 
+test("a tunnel without a worker count gets 8 workers, as Full does", () => {
+  const { tunnelWorkers: _omitted, ...choices } = base;
+  assert.equal(buildConfig({ ...choices, profile: "tunnel" }).on.start[0].workers, 8);
+});
+
 test("output is valid JSON and round-trips", () => {
   const config = buildConfig({ ...base, profile: "bundler-zone" });
   const text = JSON.stringify(config, null, 2);
