@@ -5,6 +5,7 @@ import {
   locationRecords,
   probeTunnel,
   asTunnelEntry,
+  readTunnelPricing,
 } from "../src/tunnel-discovery.js";
 
 /** Stand in for the network. Routes by substring so a test only has to
@@ -591,4 +592,36 @@ test("a hint is offered only once it works, or while it is the selected one", as
   assert.equal(offersHint(peer, "broken", "https://a.example/"), true, "the user's own choice stays visible");
   assert.equal(offersHint(peer, undefined, peer), true);
   assert.equal(offersHint("http://a.example", "works", ""), false);
+});
+
+// A paid node's public configuration under ~meta@1.0/info, as JSON.
+const AO_TOKEN = "0syT13r0s0tgPmIed95bJnuSqaD29HQNN8D3ElLSrsc";
+const DEPOSIT = "D".repeat(43);
+const meteredHook = { device: "p4@1.0", "pricing-device": "metering@1.0", "ledger-device": "ao-payment@1.13" };
+function nodeInfo(fields) {
+  return stubFetch(Object.fromEntries(Object.entries(fields).map(([path, value]) => ["/~meta@1.0/info/" + path, value])));
+}
+const paidTunnel = {
+  "on/request": [{ device: "tunnel@1.0", path: "request" }, meteredHook],
+  "on/response": [meteredHook],
+  "ao-payment-deposit-address": DEPOSIT,
+  "ao-payment-token": AO_TOKEN,
+  "metering-rates": { "tunnel-seconds": 100000, "request-bytes": 1, "response-bytes": 2 },
+};
+
+test("a paid tunnel's rates, ledger and charged worker paths are read", async () => {
+  assert.deepEqual(await readTunnelPricing("https://broker.example", { fetcher: nodeInfo(paidTunnel) }), {
+    kind: "paid", peer: "https://broker.example", deposit: DEPOSIT, token: AO_TOKEN,
+    prices: ["100000", "1", "2"], charged: [true, true],
+  });
+});
+
+test("a tunnel that charges another meter has no rates the wallet can show", async () => {
+  const fetcher = nodeInfo({ ...paidTunnel, "metering-rates": { ...paidTunnel["metering-rates"], "output-tokens": 5 } });
+  assert.deepEqual(await readTunnelPricing("https://broker.example", { fetcher }), { kind: "unknown", peer: "https://broker.example" });
+});
+
+test("a tunnel with no p4 hook is free", async () => {
+  const fetcher = nodeInfo({ "on/request": [{ device: "tunnel@1.0", path: "request" }] });
+  assert.deepEqual(await readTunnelPricing("https://broker.example", { fetcher }), { kind: "free", peer: "https://broker.example" });
 });
