@@ -11,13 +11,48 @@ const LOCATION_TAGS = {
   current: '[{name: "type", values: ["location"]}]',
 };
 
-function locationQuery(active, cursors, limit) {
-  return `{ ${active.map((schema) => `${schema}: transactions(
+function locationQuery(schema, cursor, limit) {
+  return `{ ${schema}: transactions(
     tags: ${LOCATION_TAGS[schema]}, first: ${limit}
-    ${cursors[schema] ? `, after: ${JSON.stringify(cursors[schema])}` : ""}
+    ${cursor ? `, after: ${JSON.stringify(cursor)}` : ""}
   ) { pageInfo { hasNextPage } edges { cursor node {
     id owner { address } block { timestamp } tags { name value }
-  } } }`).join("\n")} }`;
+  } } } }`;
+}
+
+/** One page of one schema. Each schema is asked on its own: asked together,
+ *  the gateway answers only as fast as the legacy index, which on arweave.net
+ *  often takes longer than the page deadline while location@1.0 -- where
+ *  tunnels publish -- answers in a second or two. */
+async function readLocationPage(gateway, schema, cursor, limit, timeoutMs, signal) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  const onOuter = () => abort.abort();
+  signal?.addEventListener("abort", onOuter, { once: true });
+  let payload;
+  try {
+    const res = await fetch(`${gateway}/graphql`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: locationQuery(schema, cursor, limit) }),
+      signal: abort.signal,
+      redirect: "error",
+    });
+    payload = res.ok ? await res.json() : null;
+  } catch {
+    payload = null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onOuter);
+  }
+  if (!payload?.data || payload.errors?.length) {
+    throw new Error("Location registry query failed");
+  }
+  const result = payload.data[schema];
+  if (!result?.pageInfo || !Array.isArray(result.edges)) {
+    throw new Error("Location registry page is incomplete");
+  }
+  return result;
 }
 
 // Hosts that cannot mean anything to someone else's browser. Records carrying
@@ -120,52 +155,36 @@ export async function locationRecords({
       !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 20) {
     throw new RangeError("Invalid location crawl bounds");
   }
-  const cursors = { legacy: null, current: null };
-  const done = { legacy: false, current: false };
-  const edges = [];
-  for (let page = 0; page < maxPages; page++) {
-    const active = Object.keys(done).filter((schema) => !done[schema]);
-    if (signal?.aborted) throw new DOMException("Discovery cancelled", "AbortError");
-    if (!active.length) break;
-    const body = JSON.stringify({ query: locationQuery(active, cursors, limit) });
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), timeoutMs);
-    const onOuter = () => abort.abort();
-    signal?.addEventListener("abort", onOuter, { once: true });
-    let payload;
-    try {
-      const res = await fetch(`${gateway}/graphql`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body,
-        signal: abort.signal,
-        redirect: "error",
-      });
-      payload = res.ok ? await res.json() : null;
-    } catch {
-      payload = null;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onOuter);
-    }
-    if (!payload?.data || payload.errors?.length) {
-      throw new Error("Location registry query failed");
-    }
-    for (const schema of active) {
-      const result = payload.data[schema];
-      if (!result?.pageInfo || !Array.isArray(result.edges)) {
-        throw new Error("Location registry page is incomplete");
+  const cancelled = () => new DOMException("Discovery cancelled", "AbortError");
+  // A schema's pages, in order. A page that fails after the first ends that
+  // schema early and keeps what came before it; the list is then incomplete.
+  async function readSchema(schema) {
+    const edges = [];
+    let cursor = null;
+    for (let page = 0; page < maxPages; page++) {
+      if (signal?.aborted) throw cancelled();
+      let result;
+      try {
+        result = await readLocationPage(gateway, schema, cursor, limit, timeoutMs, signal);
+      } catch (error) {
+        if (page === 0 || signal?.aborted) throw error;
+        return { edges, complete: false };
       }
-      const batch = result.edges;
-      edges.push(...batch);
-      const next = batch.at(-1)?.cursor;
-      if (result.pageInfo.hasNextPage && (!next || next === cursors[schema])) {
-        throw new Error("Location registry returned no forward cursor");
-      }
-      done[schema] = !result.pageInfo.hasNextPage;
-      if (!done[schema]) cursors[schema] = next;
+      edges.push(...result.edges);
+      if (!result.pageInfo.hasNextPage) return { edges, complete: true };
+      const next = result.edges.at(-1)?.cursor;
+      if (!next || next === cursor) return { edges, complete: false };
+      cursor = next;
     }
+    return { edges, complete: false };
   }
+  if (signal?.aborted) throw cancelled();
+  const reads = await Promise.allSettled(Object.keys(LOCATION_TAGS).map(readSchema));
+  if (signal?.aborted) throw cancelled();
+  // One schema that cannot be read leaves the list incomplete, not empty. Only
+  // when no schema answers is the registry unavailable.
+  if (reads.every((read) => read.status === "rejected")) throw reads[0].reason;
+  const edges = reads.flatMap((read) => read.status === "fulfilled" ? read.value.edges : []);
   const insecurePage =
     typeof location !== "undefined" && location.protocol === "https:";
   const now = Date.now();
@@ -210,7 +229,7 @@ export async function locationRecords({
   }
   const records = [...best.values()].sort((a, b) => b.published - a.published);
   Object.defineProperty(records, "truncated", {
-    value: Object.values(done).some((value) => !value),
+    value: reads.some((read) => read.status === "rejected" || !read.value.complete),
   });
   return records;
 }

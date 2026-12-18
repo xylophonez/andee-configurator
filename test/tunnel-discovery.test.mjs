@@ -77,15 +77,19 @@ test("location records are deduplicated by url", async () => {
 });
 
 test("the location query applies its limit to both schemas", async () => {
+  const queries = [];
   await withFetch(
     { "/graphql": (_url, init) => {
         const { query } = JSON.parse(init.body);
+        queries.push(query);
         assert.doesNotMatch(query, /%LIMIT%/);
-        assert.equal([...query.matchAll(/first: 7/g)].length, 2);
+        assert.equal([...query.matchAll(/first: 7/g)].length, 1);
         return graphqlReply([]);
       } },
     async () => assert.deepEqual(await locationRecords({ limit: 7 }), []),
   );
+  // Each schema is its own request, so a slow index cannot hold up the other.
+  assert.deepEqual(queries.map((query) => /\{ (\w+):/.exec(query)[1]).sort(), ["current", "legacy"]);
 });
 
 test("location crawl follows cursors and stops at the page bound", async () => {
@@ -97,19 +101,22 @@ test("location crawl follows cursors and stops at the page bound", async () => {
   await withFetch({ "/graphql": (_url, init) => {
     calls++;
     const { query } = JSON.parse(init.body);
-    if (calls === 1) return { data: {
-      legacy: { pageInfo: { hasNextPage: false }, edges: [] },
+    if (query.includes("legacy:")) {
+      assert.doesNotMatch(query, /after:/);
+      return { data: { legacy: { pageInfo: { hasNextPage: false }, edges: [] } } };
+    }
+    if (!query.includes("after:")) return { data: {
       current: { pageInfo: { hasNextPage: true }, edges: [edge("one", "next-page")] },
     } };
     assert.match(query, /after: "next-page"/);
-    assert.doesNotMatch(query, /legacy:/);
     return { data: { current: {
       pageInfo: { hasNextPage: false }, edges: [edge("two", "page-three")],
     } } };
   } }, async () => {
     const records = await locationRecords({ limit: 1, maxPages: 2 });
     assert.deepEqual(records.map((record) => record.address).sort(), ["one", "two"]);
-    assert.equal(calls, 2);
+    assert.equal(records.truncated, false);
+    assert.equal(calls, 3);
   });
 });
 
@@ -121,6 +128,43 @@ test("an incomplete crawl reports truncation instead of implying a full market",
     current: { pageInfo: { hasNextPage: false }, edges: [] },
   } } }, async () => {
     const records = await locationRecords({ maxPages: 1 });
+    assert.equal(records.truncated, true);
+  });
+});
+
+// arweave.net answers the legacy index in anything from 2 to 17 s, against a
+// 15 s page deadline, while location@1.0 answers in one to four.
+test("a legacy index slower than the page deadline does not hide location@1.0 records", async () => {
+  globalThis.fetch = async (_url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (query.includes("legacy:")) {
+      return new Promise((_resolve, reject) => init.signal.addEventListener("abort",
+        () => reject(new DOMException("This operation was aborted", "AbortError"))));
+    }
+    return Response.json(graphqlReply([{ schema: "current", url: "https://tunnel.example.com" }]));
+  };
+  try {
+    const records = await locationRecords({ timeoutMs: 50 });
+    assert.deepEqual(records.map((record) => record.url), ["https://tunnel.example.com"]);
+    assert.equal(records.truncated, true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a page that fails after the first keeps the pages before it", async () => {
+  const edge = { cursor: "next-page", node: {
+    id: "one", owner: { address: "one" }, block: { timestamp: Math.floor(Date.now() / 1000) },
+    tags: [{ name: "type", value: "location" }, { name: "url", value: "https://one.example.com" }],
+  } };
+  await withFetch({ "/graphql": (_url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (query.includes("legacy:")) return { data: { legacy: { pageInfo: { hasNextPage: false }, edges: [] } } };
+    if (query.includes("after:")) return "throw";
+    return { data: { current: { pageInfo: { hasNextPage: true }, edges: [edge] } } };
+  } }, async () => {
+    const records = await locationRecords({});
+    assert.deepEqual(records.map((record) => record.address), ["one"]);
     assert.equal(records.truncated, true);
   });
 });
@@ -471,7 +515,7 @@ test("a rate-limited location index fails without contacting an alternative serv
   };
   try {
     await assert.rejects(discoverTunnels({}), /registry query failed/);
-    assert.deepEqual(calls, ["https://arweave.net/graphql"]);
+    assert.deepEqual(calls, ["https://arweave.net/graphql", "https://arweave.net/graphql"]);
   } finally {
     globalThis.fetch = realFetch;
   }
