@@ -5,6 +5,7 @@ import {
   locationRecords,
   probeTunnel,
   asTunnelEntry,
+  readMeteredPricing,
   readTunnelPricing,
 } from "../src/tunnel-discovery.js";
 
@@ -624,4 +625,62 @@ test("a tunnel that charges another meter has no rates the wallet can show", asy
 test("a tunnel with no p4 hook is free", async () => {
   const fetcher = nodeInfo({ "on/request": [{ device: "tunnel@1.0", path: "request" }] });
   assert.deepEqual(await readTunnelPricing("https://broker.example", { fetcher }), { kind: "free", peer: "https://broker.example" });
+});
+
+const TOKEN_METERS = ["input-tokens", "cached-input-tokens", "output-tokens"];
+const holdHook = { ...meteredHook, "pricing-device": "simple-pay@1.0" };
+const paidInference = {
+  "on/request": [holdHook, meteredHook, { device: "rate-limit@1.0" }],
+  "on/response": meteredHook,
+  "ao-payment-deposit-address": DEPOSIT,
+  "ao-payment-token": AO_TOKEN,
+  "metering-rates": { "input-tokens": 100000, "output-tokens": 400000 },
+};
+const readInference = (fields, peer = "https://infer.example") =>
+  readMeteredPricing(peer, { meters: TOKEN_METERS, fetcher: nodeInfo(fields) });
+
+test("a metered node's token rates are read in the order asked, unset ones as zero", async () => {
+  assert.deepEqual(await readInference(paidInference), {
+    kind: "paid", peer: "https://infer.example", deposit: DEPOSIT, token: AO_TOKEN,
+    prices: ["100000", "0", "400000"],
+  });
+});
+
+test("numbered hook links on the node are followed", async () => {
+  const fetcher = stubFetch({
+    "/~meta@1.0/info/on/request/1": holdHook,
+    "/~meta@1.0/info/on/request/2": meteredHook,
+    "/~meta@1.0/info/on/request": { "1+link": "x", "2+link": "y" },
+    "/~meta@1.0/info/on/response": meteredHook,
+    "/~meta@1.0/info/ao-payment-deposit-address": DEPOSIT,
+    "/~meta@1.0/info/ao-payment-token": AO_TOKEN,
+    "/~meta@1.0/info/metering-rates": paidInference["metering-rates"],
+  });
+  const quote = await readMeteredPricing("https://infer.example", { meters: TOKEN_METERS, fetcher });
+  assert.equal(quote.kind, "paid");
+});
+
+test("a metered node is unknown unless metering settles both sides on a paid ledger", async () => {
+  const unknown = { kind: "unknown", peer: "https://infer.example" };
+  for (const fields of [
+    { ...paidInference, "on/request": [holdHook] },
+    { ...paidInference, "on/response": [] },
+    { ...paidInference, "on/response": holdHook },
+    { ...paidInference, "on/request": [{ ...meteredHook, "ledger-device": "ao-payment@1.11" }] },
+    { ...paidInference, "on/request": [{ ...meteredHook, when: { keys: ["x"] } }] },
+    { ...paidInference, "on/request": [{ ...meteredHook, "pricing-device": "faff@1.0" }] },
+  ]) assert.deepEqual(await readInference(fields), unknown);
+});
+
+test("a metered node that charges a meter it does not show, or nothing, is unknown", async () => {
+  const unknown = { kind: "unknown", peer: "https://infer.example" };
+  assert.deepEqual(await readInference({ ...paidInference, "metering-rates": { "output-tokens": 1, "provider-cost": 482 } }), unknown);
+  assert.deepEqual(await readInference({ ...paidInference, "metering-rates": { "output-tokens": 0 } }), unknown);
+  assert.deepEqual(await readInference({ ...paidInference, "ao-payment-token": "T".repeat(43) }), unknown);
+  assert.deepEqual(await readInference(paidInference, "http://infer.example"), { kind: "unknown", peer: "" });
+});
+
+test("a tunnel's terms are not read as a metered service's", async () => {
+  assert.deepEqual(await readMeteredPricing("https://broker.example", { meters: TOKEN_METERS, fetcher: nodeInfo(paidTunnel) }),
+    { kind: "unknown", peer: "https://broker.example" });
 });

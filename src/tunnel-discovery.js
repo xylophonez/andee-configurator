@@ -606,6 +606,29 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
   });
 }
 
+/** What a node charges for metered work behind p4, paid inference for one: its
+ *  deposit address and AO token, and the rate of each of `meters` in base units
+ *  per unit, in that order. Paid means every p4 hook settles on an ao-payment
+ *  ledger, the response hook prices by metering@1.0 and the request hooks admit
+ *  by metering@1.0 or a simple-pay@1.0 hold. A node that charges any meter
+ *  outside `meters` is unknown: its price could not be shown. */
+export async function readMeteredPricing(peer, { meters: keys = [], signal, fetcher = fetch } = {}) {
+  const base = tunnelOrigin(peer);
+  return withNodeInfo(base, { signal, fetcher }, async ({ info, entries }) => {
+    if (!keys.length) throw Error();
+    const [req, res] = await Promise.all([entries("on/request"), entries("on/response", true)]);
+    const p4 = (hook) => hook.device === "p4@1.0";
+    const settles = (hook) => paidLedger(hook["ledger-device"]) && !hook.when;
+    const [before, after] = [req.filter(p4), res.filter(p4)];
+    if (!before.length || before.length > 4 || after.length !== 1 ||
+        !before.some((h) => h["pricing-device"] === "metering@1.0") ||
+        !before.every((h) => ["metering@1.0", "simple-pay@1.0"].includes(h["pricing-device"]) && settles(h)) ||
+        after[0]["pricing-device"] !== "metering@1.0" || !settles(after[0])) throw Error();
+    const { deposit, token, prices } = await meteredTerms(info, keys);
+    return { kind: "paid", peer: base, deposit, token, prices };
+  });
+}
+
 // The ledger that charges a tunnel leg: ao-payment@1.12, or a later 1.x
 // release such as 1.13, which settles the same charges in batches.
 function paidLedger(device) {
