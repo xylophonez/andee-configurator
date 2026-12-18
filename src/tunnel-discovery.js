@@ -511,8 +511,11 @@ function freeRoute(template, path) {
 // Keys a HyperBEAM message carries besides its own fields.
 const MESSAGE_KEYS = ["commitments", "status", "hashpath", "ao-types"];
 
-export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) {
-  const base = tunnelOrigin(peer);
+// Read one node's public configuration the way p4 reads it, within one
+// deadline. `run` gets `info` (one field) and `entries` (a list of hooks or
+// routes, given inline or as numbered links on the same node). Anything that
+// fails, the deadline included, makes the node's pricing unknown.
+async function withNodeInfo(base, { signal, fetcher }, run) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   const timer = setTimeout(cancel, 6000);
@@ -538,6 +541,33 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
   }
   try {
     if (!base || signal?.aborted) throw Error();
+    return await run({ info, entries });
+  } catch {
+    return { kind: "unknown", peer: base };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+// What a node that prices by metering@1.0 charges: its deposit address and
+// AO token, and the rate of each of `keys` in base units per unit. Throws when
+// it charges a meter outside `keys`, or charges nothing.
+async function meteredTerms(info, keys) {
+  const [deposit, token, rates] = await Promise.all([
+    info("ao-payment-deposit-address"), info("ao-payment-token"), info("metering-rates"),
+  ]);
+  if (!id.test(deposit) || token !== TUNNEL_AO || !rates || typeof rates !== "object") throw Error();
+  const prices = keys.map((key) => String(rates[key] ?? 0));
+  if (!prices.every((n) => /^\d{1,30}$/.test(n)) ||
+      Object.entries(rates).some(([k,v]) => !keys.includes(k) && !MESSAGE_KEYS.includes(k) && String(v) !== "0")) throw Error();
+  if (!prices.some((n) => BigInt(n) > 0n)) throw Error();
+  return { deposit, token, prices };
+}
+
+export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) {
+  const base = tunnelOrigin(peer);
+  return withNodeInfo(base, { signal, fetcher }, async ({ info, entries }) => {
     const [req, res] = await Promise.all([entries("on/request"), entries("on/response", true)]);
     if (!req.some((hook) => hook.device === "tunnel@1.0" && hook.path === "request")) throw Error();
     const p4 = (hook) => hook.device === "p4@1.0";
@@ -571,21 +601,9 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     const [before, after] = [req.filter(p4), res.filter(p4)];
     if (before.length !== 1 || after.length !== 1 ||
         ![before[0], after[0]].every((h) => h["pricing-device"] === "metering@1.0" && paidLedger(h["ledger-device"]) && !h.when)) throw Error();
-    const [deposit, token, rates] = await Promise.all([
-      info("ao-payment-deposit-address"), info("ao-payment-token"), info("metering-rates"),
-    ]);
-    if (!id.test(deposit) || token !== TUNNEL_AO || !rates || typeof rates !== "object") throw Error();
-    const prices = meters.map((key) => String(rates[key] ?? 0));
-    if (!prices.every((n) => /^\d{1,30}$/.test(n)) ||
-        Object.entries(rates).some(([k,v]) => !meters.includes(k) && !MESSAGE_KEYS.includes(k) && String(v) !== "0")) throw Error();
-    if (!prices.some((n) => BigInt(n) > 0n)) throw Error();
+    const { deposit, token, prices } = await meteredTerms(info, meters);
     return { kind: "paid", peer: base, deposit, token, prices, charged };
-  } catch {
-    return { kind: "unknown", peer: base };
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
-  }
+  });
 }
 
 // The ledger that charges a tunnel leg: ao-payment@1.12, or a later 1.x
