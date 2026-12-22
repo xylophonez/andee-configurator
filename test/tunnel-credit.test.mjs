@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readTunnelPricing, describeTunnelPricing, tunnelPrice, tunnelRates, tunnelReviewKey } from "../src/tunnel-discovery.js";
 import { buildConfig } from "../src/build-config.js";
@@ -33,6 +33,40 @@ test("uses both worker routes, worker count and rates in the review", async () =
   assert.equal((await quote({"on/request":router})).kind,"free");
   assert.equal((await quote({})).kind,"unknown");
   assert.equal((await quote({...base,"on/response":undefined})).kind,"unknown");
+});
+// A broker that takes `delayMs` to answer each request, on a mocked clock.
+// Resolves with the quote and how long the read took.
+async function slowQuote(data, delayMs) {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let result;
+    const fetcher = (url, { signal }) => new Promise((resolve, reject) => {
+      const key = new URL(url).pathname.split("/info/")[1];
+      const timer = setTimeout(() => resolve(data[key] === undefined ? new Response(null, { status: 404 }) : Response.json(data[key])), delayMs);
+      signal.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("aborted", "AbortError")); }, { once: true });
+    });
+    const read = readTunnelPricing(peer, { fetcher }).then((quote) => { result = quote; });
+    let elapsed = 0;
+    for (;;) {
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+      if (result) break;
+      assert.ok(elapsed < 120000, "read never settled");
+      mock.timers.tick(100);
+      elapsed += 100;
+    }
+    await read;
+    return { quote: result, elapsed };
+  } finally {
+    mock.timers.reset();
+  }
+}
+test("reads the rates from a broker that takes 2 s to answer each request", async () => {
+  const { quote: slow } = await slowQuote(base, 2000);
+  assert.equal(slow.kind, "paid");
+  assert.deepEqual(slow.prices, ["100000", "1", "1"]);
+});
+test("gives up on a broker request that gets no answer within 9 s", async () => {
+  assert.equal((await slowQuote(base, 9500)).quote.kind, "unknown");
 });
 test("exports exactly the reviewed tunnel and leaves standard configs alone", () => {
   const choices = {profile:"tunnel",tunnelPeer:peer};

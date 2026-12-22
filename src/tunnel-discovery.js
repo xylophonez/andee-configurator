@@ -511,20 +511,28 @@ function freeRoute(template, path) {
 // Keys a HyperBEAM message carries besides its own fields.
 const MESSAGE_KEYS = ["commitments", "status", "hashpath", "ao-types"];
 
-export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) {
+// Each read gets its own deadline: a broker far from the reader (a phone behind a
+// VPN, say) answers every request in a second or two, and a whole-chain budget cut
+// those reads off before the rates arrived.
+export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeoutMs = 9000 } = {}) {
   const base = tunnelOrigin(peer);
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  const timer = setTimeout(cancel, 6000);
-  signal?.addEventListener("abort", cancel, { once: true });
   async function info(path, optional = false) {
-    const res = await fetcher(base + "/~meta@1.0/info/" + path, {
-      headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: controller.signal,
-    });
-    if (optional && res.status === 404) return null;
-    if (!res.ok) throw Error();
-    const value = await res.json();
-    return value?.body ?? value;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const timer = setTimeout(cancel, timeoutMs);
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const res = await fetcher(base + "/~meta@1.0/info/" + path, {
+        headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: controller.signal,
+      });
+      if (optional && res.status === 404) return null;
+      if (!res.ok) throw Error();
+      const value = await res.json();
+      return value?.body ?? value;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
   }
   async function entries(path, optional = false) {
     const value = await info(path, optional);
@@ -582,9 +590,6 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch } = {}) 
     return { kind: "paid", peer: base, deposit, token, prices, charged };
   } catch {
     return { kind: "unknown", peer: base };
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
   }
 }
 
