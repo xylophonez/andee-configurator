@@ -65,6 +65,29 @@ test("reads the rates from a broker that takes 2 s to answer each request", asyn
   assert.equal(slow.kind, "paid");
   assert.deepEqual(slow.prices, ["100000", "1", "1"]);
 });
+test("reads a broker in three rounds: hooks, linked entries, linked templates", async () => {
+  const linked = {...base,
+    "p4-non-chargable-routes": {"1+link": "opaque"},
+    "p4-non-chargable-routes/1": {template: "ao:" + "T".repeat(43)},
+    "p4-non-chargable-routes/1/template": {body: "^/~tunnel@1[.]0/(status|call)"},
+  };
+  const { quote: paid, elapsed } = await slowQuote(linked, 2000);
+  assert.equal(paid.kind, "paid");
+  assert.ok(elapsed <= 6000, `took ${elapsed} ms`);
+});
+test("a free broker's read cancels the paid settings it asked for early", async () => {
+  const pending = new Set();
+  const free = await readTunnelPricing(peer, { fetcher: (url, { signal }) => {
+    const key = new URL(url).pathname.split("/info/")[1];
+    if (key === "on/request") return Promise.resolve(Response.json(router));
+    if (key === "on/response" || key.startsWith("ao-payment-")) return Promise.resolve(new Response(null, { status: 404 }));
+    pending.add(key);
+    return new Promise((_, reject) => signal.addEventListener("abort", () => { pending.delete(key); reject(Error("aborted")); }));
+  } , timeoutMs: 60000 });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(free.kind, "free");
+  assert.deepEqual([...pending], [], "the read left these requests open");
+});
 test("gives up on a broker request that gets no answer within 9 s", async () => {
   assert.equal((await slowQuote(base, 9500)).quote.kind, "unknown");
 });

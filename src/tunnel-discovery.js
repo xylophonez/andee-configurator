@@ -516,11 +516,13 @@ const MESSAGE_KEYS = ["commitments", "status", "hashpath", "ao-types"];
 // those reads off before the rates arrived.
 export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeoutMs = 9000 } = {}) {
   const base = tunnelOrigin(peer);
+  const finished = new AbortController();
   async function info(path, optional = false) {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     const timer = setTimeout(cancel, timeoutMs);
     signal?.addEventListener("abort", cancel, { once: true });
+    finished.signal.addEventListener("abort", cancel, { once: true });
     try {
       const res = await fetcher(base + "/~meta@1.0/info/" + path, {
         headers: { accept: "application/json" }, redirect: "error", cache: "no-store", signal: controller.signal,
@@ -532,6 +534,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeout
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
+      finished.signal.removeEventListener("abort", cancel);
     }
   }
   async function entries(path, optional = false) {
@@ -544,17 +547,22 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeout
     if (numbered.length > 32 || (!numbered.length && Object.keys(value).some((k) => !MESSAGE_KEYS.includes(k)))) throw Error();
     return Promise.all(numbered.map((k) => value[k]?.device || value[k]?.template ? value[k] : info(path + "/" + parseInt(k, 10))));
   }
+  // Settings that don't depend on the hooks are asked for in the first round, so a
+  // far reader waits for three rounds, not six. A failed early read is only an
+  // error where it is awaited.
+  const early = (promise) => (promise.catch(() => {}), promise);
   try {
     if (!base || signal?.aborted) throw Error();
+    const funding = ["ao-payment-deposit-address", "ao-payment-token", "ao-payment-ledger-path", "metering-rates"]
+      .map((path) => early(info(path, true)));
+    const routesRead = early(entries("p4-non-chargable-routes", true));
     const [req, res] = await Promise.all([entries("on/request"), entries("on/response", true)]);
     if (!req.some((hook) => hook.device === "tunnel@1.0" && hook.path === "request")) throw Error();
     const p4 = (hook) => hook.device === "p4@1.0";
     if (![...req, ...res].some(p4)) {
       const free = { kind: "free", peer: base };
       try {
-        const [deposit, token, ledger] = await Promise.all([
-          info("ao-payment-deposit-address", true), info("ao-payment-token", true), info("ao-payment-ledger-path", true),
-        ]);
+        const [deposit, token, ledger] = await Promise.all(funding.slice(0, 3));
         if (id.test(deposit) && token === TUNNEL_AO && ledger === "/~node-process@1.0/ledger")
           return { ...free, deposit, token };
       } catch { /* Optional funding does not affect free admission. */ }
@@ -562,7 +570,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeout
     }
     // A route is a path expression, or a message template exempting one signer
     // (address, optionally for some paths), which leaves other nodes' charges as they are.
-    const routes = await entries("p4-non-chargable-routes", true);
+    const routes = await routesRead;
     const templates = await Promise.all(routes.map(async (r, index) => {
       if (!r || Object.keys(r).some((k) => !["template", ...MESSAGE_KEYS].includes(k))) throw Error();
       const linked = typeof r.template === "string" && /^ao:[A-Za-z0-9_-]{43}$/.test(r.template);
@@ -579,9 +587,7 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeout
     const [before, after] = [req.filter(p4), res.filter(p4)];
     if (before.length !== 1 || after.length !== 1 ||
         ![before[0], after[0]].every((h) => h["pricing-device"] === "metering@1.0" && paidLedger(h["ledger-device"]) && !h.when)) throw Error();
-    const [deposit, token, rates] = await Promise.all([
-      info("ao-payment-deposit-address"), info("ao-payment-token"), info("metering-rates"),
-    ]);
+    const [deposit, token, , rates] = await Promise.all(funding);
     if (!id.test(deposit) || token !== TUNNEL_AO || !rates || typeof rates !== "object") throw Error();
     const prices = meters.map((key) => String(rates[key] ?? 0));
     if (!prices.every((n) => /^\d{1,30}$/.test(n)) ||
@@ -590,6 +596,9 @@ export async function readTunnelPricing(peer, { signal, fetcher = fetch, timeout
     return { kind: "paid", peer: base, deposit, token, prices, charged };
   } catch {
     return { kind: "unknown", peer: base };
+  } finally {
+    // Reads asked for early and no longer needed (a free broker's rates) stop here.
+    finished.abort();
   }
 }
 
